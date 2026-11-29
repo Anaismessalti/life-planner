@@ -9,7 +9,7 @@ import { WEEKDAYS_SHORT, addDays, addMonths, capitalize, fmt, fmtMonth, isISODat
 import { eur, parseAmount } from '../lib/finance';
 import { useToday } from '../lib/hooks';
 import { COLORS, Icon } from '../lib/icons';
-import { GROUP_LABEL, GROUP_ORDER, MOODS } from '../lib/journal';
+import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, MOODS } from '../lib/journal';
 import { FEELINGS, FEELING_BY_ID, FEELING_ZONES, FORMS, formOf, setJournalExpense, zoneOf, type FeelingZone } from '../lib/lifeforms';
 import { FiveMinuteCard, SleepCard } from './JournalWell';
 import { DayMemoryFields } from '../components/Memories';
@@ -682,66 +682,81 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
       <FeelingsPicker date={date} value={log?.feelings} part="hendaye" />
 
       {groups.map(({ g, list }) => (
-        <div key={g} className="space-y-2">
-          <button className="flex w-full items-center justify-between gap-2 text-left" onClick={() => toggleGroup(g)} aria-expanded={isOpen(g)} data-testid={`group-${g}`}>
-            <span className="label">
-              {GROUP_LABEL[g]}
-              {!isOpen(g) && countIn(list) > 0 && <span className="ml-1 normal-case tracking-normal text-rasp">· {countIn(list)}</span>}
+        <section key={g} className="card overflow-hidden border-l-4" style={{ borderLeftColor: GROUP_COLOR[g] }} data-testid="journal-group">
+          <button
+            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+            style={{ background: `${GROUP_COLOR[g]}14` }}
+            onClick={() => toggleGroup(g)}
+            aria-expanded={isOpen(g)}
+            data-testid={`group-${g}`}
+          >
+            <span className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: GROUP_COLOR[g] }} />
+              <span className="font-serif text-lg font-semibold text-plum">{GROUP_LABEL[g]}</span>
+              {countIn(list) > 0 && (
+                <span className="rounded-full px-2 py-0.5 text-xs font-medium text-white" style={{ background: GROUP_COLOR[g] }}>
+                  {countIn(list)}
+                </span>
+              )}
             </span>
-            <ChevronDown size={15} className={`text-soft transition ${isOpen(g) ? 'rotate-180' : ''}`} />
+            <ChevronDown size={16} className={`text-soft transition ${isOpen(g) ? 'rotate-180' : ''}`} />
           </button>
-          <div className="flex flex-wrap gap-2">
-            {list
-              .filter((t) => isOpen(g) || items.some((i) => i.trackerId === t.id))
-              .map((t) => {
-                const it = items.find((i) => i.trackerId === t.id);
-                const sum = it ? itemSummary(it, t, names, amounts.get(t.id), false) : '';
-                return (
-                  <button
-                    key={t.id}
-                    className={`chip min-h-[38px] ${it ? 'border-transparent text-white shadow-soft' : ''} ${editing === t.id ? 'ring-2 ring-plum ring-offset-1' : ''}`}
-                    style={it ? { background: t.color } : undefined}
-                    onClick={() => toggle(t)}
-                    aria-pressed={!!it}
-                    data-testid={`tracker-${t.id}`}
-                  >
-                    <Icon name={t.icon} size={14} />
-                    {t.name}
-                    {sum && <span className="max-w-[13rem] truncate opacity-90">· {sum}</span>}
-                  </button>
-                );
-              })}
-          </div>
-          {/* Les commentaires, en entier : on les relit sans rouvrir chaque activité. */}
-          {list.some((t) => t.id !== editing && items.find((i) => i.trackerId === t.id)?.detail) && (
-            <div className="space-y-1.5" data-testid="day-comments">
-              {list
-                .filter((t) => t.id !== editing && items.find((i) => i.trackerId === t.id)?.detail)
-                .map((t) => (
-                  <button key={t.id} className="flex w-full gap-2.5 rounded-2xl bg-card/70 px-3 py-2 text-left shadow-soft" onClick={() => setEditing(t.id)} data-testid="day-comment">
-                    <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: t.color }} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[11px] font-medium uppercase tracking-wide text-soft">{t.name}</span>
-                      <span className="read-text block text-[15px] text-ink">{items.find((i) => i.trackerId === t.id)!.detail}</span>
-                    </span>
-                  </button>
-                ))}
+          {(isOpen(g) || countIn(list) > 0) && (
+            <div className="space-y-2 px-4 pb-4 pt-3">
+              <div className="flex flex-wrap gap-2">
+                {list
+                  .filter((t) => isOpen(g) || items.some((i) => i.trackerId === t.id))
+                  .map((t) => {
+                    const it = items.find((i) => i.trackerId === t.id);
+                    const sum = it ? itemSummary(it, t, names, amounts.get(t.id), false) : '';
+                    return (
+                      <button
+                        key={t.id}
+                        className={`chip min-h-[38px] ${it ? 'border-transparent text-white shadow-soft' : ''} ${editing === t.id ? 'ring-2 ring-plum ring-offset-1' : ''}`}
+                        style={it ? { background: t.color } : undefined}
+                        onClick={() => toggle(t)}
+                        aria-pressed={!!it}
+                        data-testid={`tracker-${t.id}`}
+                      >
+                        <Icon name={t.icon} size={14} />
+                        {t.name}
+                        {sum && <span className="max-w-[13rem] truncate opacity-90">· {sum}</span>}
+                      </button>
+                    );
+                  })}
+              </div>
+              {/* Les commentaires, en entier : on les relit sans rouvrir chaque activité. */}
+              {list.some((t) => t.id !== editing && items.find((i) => i.trackerId === t.id)?.detail) && (
+                <div className="space-y-1.5" data-testid="day-comments">
+                  {list
+                    .filter((t) => t.id !== editing && items.find((i) => i.trackerId === t.id)?.detail)
+                    .map((t) => (
+                      <button key={t.id} className="flex w-full gap-2.5 rounded-2xl bg-card/70 px-3 py-2 text-left shadow-soft" onClick={() => setEditing(t.id)} data-testid="day-comment">
+                        <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: t.color }} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[11px] font-medium uppercase tracking-wide text-soft">{t.name}</span>
+                          <span className="read-text block text-[15px] text-ink">{items.find((i) => i.trackerId === t.id)!.detail}</span>
+                        </span>
+                      </button>
+                    ))}
+                </div>
+              )}
+              {editing && list.some((t) => t.id === editing) && items.some((i) => i.trackerId === editing) && (
+                <ItemPanel
+                  key={`${date}-${editing}`}
+                  date={date}
+                  tracker={list.find((t) => t.id === editing)!}
+                  item={items.find((i) => i.trackerId === editing)!}
+                  amount={amounts.get(editing)}
+                  contacts={contacts}
+                  onChange={(p) => patchItem(editing, p)}
+                  onRemove={() => removeItem(list.find((t) => t.id === editing)!)}
+                  onDone={() => setEditing(null)}
+                />
+              )}
             </div>
           )}
-          {editing && list.some((t) => t.id === editing) && items.some((i) => i.trackerId === editing) && (
-            <ItemPanel
-              key={`${date}-${editing}`}
-              date={date}
-              tracker={list.find((t) => t.id === editing)!}
-              item={items.find((i) => i.trackerId === editing)!}
-              amount={amounts.get(editing)}
-              contacts={contacts}
-              onChange={(p) => patchItem(editing, p)}
-              onRemove={() => removeItem(list.find((t) => t.id === editing)!)}
-              onDone={() => setEditing(null)}
-            />
-          )}
-        </div>
+        </section>
       ))}
 
       <div className="space-y-2">

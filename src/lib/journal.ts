@@ -30,6 +30,22 @@ export const GROUP_LABEL: Record<Tracker['group'], string> = {
   autres: 'Autres',
 };
 
+/** Une couleur par rubrique, pour bien les distinguer dans le journal (tirées des palettes Wedding et Sakura). */
+export const GROUP_COLOR: Record<Tracker['group'], string> = {
+  priere: '#7E5A9B',
+  sorties: '#D37BA7',
+  amour: '#C2185B',
+  social: '#E07A5F',
+  moi: '#9B2C6E',
+  cycle: '#B5446E',
+  sante: '#94A760',
+  soin: '#C69AC6',
+  maison: '#AA7F66',
+  travail: '#7F5836',
+  etudes: '#5C7FA3',
+  autres: '#8A7B70',
+};
+
 export interface MonthJournal {
   daysLogged: number;
   moodAvg?: number;
@@ -86,7 +102,10 @@ export function monthJournal(logs: DayLog[], trackers: Tracker[], month: ISOMont
       .map((t) => ({ tracker: t, days: counts.get(t.id)?.days.size || 0, details: counts.get(t.id)?.details || [] }))
       .sort((a, b) => b.days - a.days || a.tracker.order - b.tracker.order),
     perGroup,
-    bestDays: inMonth.filter((l) => l.mood === 5).map((l) => l.date).sort(),
+    bestDays: inMonth
+      .filter((l) => l.mood === 5)
+      .map((l) => l.date)
+      .sort(),
     perContact,
   };
 }

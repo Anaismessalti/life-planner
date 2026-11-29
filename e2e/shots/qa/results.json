@@ -136,6 +136,21 @@
       "extra": ""
     },
     {
+      "name": "Analytics : complétion 30 jours sur 31",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "Bilan : « Mon mois en bref » avec la part de jours renseignés",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "Bilan : comment je l’ai vécu (humeur sur assez de jours)",
+      "pass": true,
+      "extra": ""
+    },
+    {
       "name": "Analytics : 14 jours de sortie",
       "pass": true,
       "extra": "14"
@@ -161,16 +176,6 @@
       "extra": ""
     },
     {
-      "name": "Analytics : complétion 30/31",
-      "pass": true,
-      "extra": ""
-    },
-    {
-      "name": "Analytics : humeur moyenne 3.4",
-      "pass": true,
-      "extra": ""
-    },
-    {
       "name": "Analytics : dépenses du journal 410,23 €",
       "pass": true,
       "extra": ""
@@ -181,12 +186,12 @@
       "extra": ""
     },
     {
-      "name": "Bilan : « Mon mois en bref » avec la part de jours renseignés",
+      "name": "Ma vie : aucun pourcentage",
       "pass": true,
       "extra": ""
     },
     {
-      "name": "Bilan : comment je l’ai vécu (humeur sur assez de jours)",
+      "name": "Analytics : humeur moyenne 3.4",
       "pass": true,
       "extra": ""
     },
@@ -286,7 +291,7 @@
       "extra": "+0px"
     },
     {
-      "name": "130 boutons touchés sans erreur",
+      "name": "112 boutons touchés sans erreur",
       "pass": true,
       "extra": ""
     },

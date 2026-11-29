@@ -5,13 +5,13 @@ import { Progress, Section, Segmented, toast } from '../components/ui';
 import { db } from '../db/db';
 import type { Contact, DayLog, ISODate, Tracker, TrackerGroup } from '../db/types';
 import { WEEKDAYS_SHORT, addDays, capitalize, fmt, monthOf, range, weekStart } from '../lib/dates';
-import { analyze, fmtPct, periodOf, shiftPeriod, trend, type Analytics, type Count, type PeriodKind } from '../lib/analytics';
+import { analyze, periodOf, shiftPeriod, trend, type Analytics, type Count, type PeriodKind } from '../lib/analytics';
 import { eur, monthSummary } from '../lib/finance';
 import { DEFAULT_HABITS, normalizeHabits, type HabitSetting } from '../lib/bridge';
 import { useFinance, useSetting } from '../lib/hooks';
 import { balance, buildReview, crossings, habitsOver, CROSS, REVIEW, type PoleStat, type Review } from '../lib/review';
 import { Icon } from '../lib/icons';
-import { GROUP_LABEL, GROUP_ORDER, MOODS } from '../lib/journal';
+import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, MOODS } from '../lib/journal';
 import { SLEEP_QUALITY, fmtDuration } from '../lib/wellbeing';
 import { shareWrapped, wrappedCards } from '../lib/wrapped';
 import { periodMoments } from '../lib/memories';
@@ -46,7 +46,19 @@ function Donut({ parts, size = 132, center }: { parts: { value: number; color: s
   );
 }
 
-function Bars({ data, color = 'rgb(var(--c-rasp))', format = (v: number) => String(v), testid, partialLast }: { data: { label: string; value: number | null }[]; color?: string; format?: (v: number) => string; testid?: string; partialLast?: boolean }) {
+function Bars({
+  data,
+  color = 'rgb(var(--c-rasp))',
+  format = (v: number) => String(v),
+  testid,
+  partialLast,
+}: {
+  data: { label: string; value: number | null }[];
+  color?: string;
+  format?: (v: number) => string;
+  testid?: string;
+  partialLast?: boolean;
+}) {
   const max = Math.max(1, ...data.map((d) => d.value || 0));
   return (
     <div className="flex h-36 items-end gap-1.5" data-testid={testid}>
@@ -107,6 +119,11 @@ const orNull = (v?: number) => (v === undefined ? null : v);
 
 export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLog[]; trackers: Tracker[]; contacts: Contact[]; today: ISODate }) {
   const [kind, setKind] = useState<PeriodKind>('month');
+  const [tab, setTabState] = useState<StatsTab>('resume');
+  const setTab = (t: StatsTab) => {
+    setTabState(t);
+    if (t !== 'vie') setGroup(null);
+  };
   const [anchor, setAnchor] = useState<ISODate>(today);
   const [group, setGroup] = useState<TrackerGroup | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
@@ -149,7 +166,13 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
     { id: 'social', label: 'Avec mes proches', fn: (x) => x.key.social.days, color: '#8E6BB0', days: true },
     { id: 'score', label: 'Note des journées', fn: (x) => orNull(x.score.avg), format: (v) => `${String(v).replace('.', ',')}`, color: '#A83278' },
     { id: 'rated', label: 'Note des sorties', fn: (x) => orNull(x.rated.avg), format: (v) => `${String(v).replace('.', ',')}`, color: '#D46A8C' },
-    { id: 'sleep', label: 'Sommeil moyen', fn: (x) => (x.sleep.avgMin === undefined ? null : Math.round((x.sleep.avgMin / 60) * 10) / 10), format: (v) => `${String(v).replace('.', ',')}h`, color: '#5B6FB5' },
+    {
+      id: 'sleep',
+      label: 'Sommeil moyen',
+      fn: (x) => (x.sleep.avgMin === undefined ? null : Math.round((x.sleep.avgMin / 60) * 10) / 10),
+      format: (v) => `${String(v).replace('.', ',')}h`,
+      color: '#5B6FB5',
+    },
     { id: 'fmj', label: 'Five Minute Journal', fn: (x) => x.fmj.days, color: '#E0789E', days: true },
     { id: 'completion', label: 'Journal rempli', fn: (x) => Math.round(x.completion * 100), format: (v) => `${v}%`, color: '#C7A0C9' },
   ];
@@ -213,6 +236,13 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
             <ChevronRight size={18} />
           </button>
         </div>
+      </div>
+
+      <div className="sticky top-0 z-10 -mx-1 bg-cream/95 px-1 py-1 backdrop-blur" data-testid="stats-tabs">
+        <Segmented value={tab} onChange={setTab} options={STATS_TABS.map((t) => ({ value: t.id, label: t.label }))} className="w-full" />
+      </div>
+
+      {tab === 'vie' && !isFuture && (
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
           <button className={`chip shrink-0 ${!group ? 'chip-on' : ''}`} onClick={() => setGroup(null)}>
             Tout
@@ -223,307 +253,345 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
             </button>
           ))}
         </div>
-      </div>
+      )}
 
       {isFuture ? (
         <p className="text-center text-sm text-soft">Cette période n'a pas encore commencé.</p>
       ) : (
         <>
-          <PeriodMemories logs={logs} from={period.from} to={period.to < today ? period.to : today} />
+          {tab === 'resume' && (
+            <>
+              <PeriodMemories logs={logs} from={period.from} to={period.to < today ? period.to : today} />
 
-          <ReviewCard r={review} />
+              <ReviewCard r={review} />
 
-          {/* Les vraies conclusions juste après le bilan, pas tout en bas de la page. */}
-          {cross.length > 0 && (
-            <Section title="Ce que je remarque">
-              <div className="card space-y-2 p-3" data-testid="crossings">
-                {cross.map((c) => (
-                  <p key={c.id} className="rounded-xl bg-blush/50 px-3 py-2 text-sm text-plum">
-                    {c.text}
-                  </p>
-                ))}
-                <p className="text-[11px] text-soft">
-                  Sur tes {CROSS.days} derniers jours, seulement quand l'écart est net et qu'il y a au moins 8 jours de chaque côté. Ce sont des observations, pas des causes : un jour de sport est peut-être aussi un jour où tu avais plus de temps.
-                </p>
-              </div>
-            </Section>
-          )}
-
-          <Wrapped a={a} prev={prev} />
-
-          <div className="card space-y-2 p-4" data-testid="completion">
-            {a.logged < REVIEW.young ? (
-              <>
-                <div className="flex items-baseline justify-between">
-                  <div className="label">Début de ton journal</div>
-                  <div className="font-serif text-xl font-semibold text-plum">
-                    Jour {a.logged} sur {REVIEW.young}
-                  </div>
-                </div>
-                <Progress value={(a.logged / REVIEW.young) * 100} />
-                <p className="text-[11px] leading-snug text-soft">
-                  {a.logged} jour{a.logged > 1 ? 's' : ''} noté{a.logged > 1 ? 's' : ''}. Les pourcentages apparaîtront au {REVIEW.young}e jour : avant, « 1 jour sur 1 » ferait
-                  toujours 100 % et ne dirait rien de ta vie.
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="flex items-baseline justify-between">
-                  <div className="label">Journal rempli</div>
-                  <div className="font-serif text-xl font-semibold text-plum">
-                    {a.logged}/{a.elapsed} jours · {fmtPct(a.completion)}
-                  </div>
-                </div>
-                <Progress value={a.completion * 100} />
-                <p className="text-[11px] leading-snug text-soft">
-                  Un jour non renseigné n'est pas un jour « sans activité ». Les pourcentages se calculent sur les {a.logged} jours où tu as rempli ton journal.
-                </p>
-              </>
-            )}
-          </div>
-
-          <Section title="L'essentiel">
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-              {tiles.map((t) => (
-                <div key={t.id} className={`card p-3 ${t.dark ? 'bg-plum text-onaccent' : ''}`} data-testid={`tile-${t.id}`}>
-                  <div className={`text-[11px] font-medium uppercase tracking-wider ${t.dark ? 'text-white/80' : 'text-soft'}`}>{t.label}</div>
-                  <div className="mt-0.5 font-serif text-[28px] font-semibold leading-none" data-testid={`tile-${t.id}-days`}>
-                    {t.c.days}
-                    <span className={`ml-1 font-sans text-xs font-normal ${t.dark ? 'text-white/80' : 'text-soft'}`}>
-                      jour{t.c.days > 1 ? 's' : ''}{a.logged >= REVIEW.young ? ` · ${fmtPct(t.c.freq)}` : ''}
-                    </span>
-                  </div>
-                  <div className={t.dark ? '[&_*]:!text-white/80' : ''}>
-                    <Delta cur={t.c.days} prev={prorata(t.p.days)} />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <p className="text-[11px] text-soft">
-              « % » = part des jours écoulés où c'est arrivé (plusieurs activités par jour : le total ne fait pas 100 %). La comparaison se fait au même nombre de jours renseignés que la période précédente.
-            </p>
-          </Section>
-
-          <Section title="Humeurs et états">
-            <div className="card flex flex-wrap items-center gap-5 p-4">
-              <Donut
-                parts={a.moods.map((m) => ({ value: m.days, color: MOODS[m.value - 1].color, label: MOODS[m.value - 1].label }))}
-                center={
-                  moodTop ? (
-                    <>
-                      <span className="font-serif text-lg italic text-plum" data-testid="mood-dominant">
-                        {moodTop.label}
-                      </span>
-                      <span className="text-[10px] text-soft">humeur dominante</span>
-                    </>
-                  ) : (
-                    <span className="text-xs text-soft">pas encore de note</span>
-                  )
-                }
-              />
-              <div className="min-w-[9rem] flex-1 space-y-1">
-                {a.moods
-                  .slice()
-                  .reverse()
-                  .map((m) => (
-                    <div key={m.value} className="flex items-center gap-2 text-sm">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: MOODS[m.value - 1].color }} />
-                      <span className="flex-1 font-serif italic">{MOODS[m.value - 1].label}</span>
-                      <span className="text-soft">{m.days} j</span>
-                    </div>
-                  ))}
-                {a.moodAvg && (
-                  <div className="pt-1 text-xs text-soft" data-testid="mood-avg">
-                    Moyenne {String(a.moodAvg).replace('.', ',')}/5 {prev.moodAvg ? `(préc. ${String(prev.moodAvg).replace('.', ',')})` : ''}
-                  </div>
-                )}
-              </div>
-            </div>
-            {a.feelings.length > 0 && (
-              <div className="card space-y-1.5 p-3">
-                <div className="label">États les plus fréquents</div>
-                {a.feelings.slice(0, 8).map((f) => (
-                  <div key={f.id} className="flex items-center gap-2 text-sm" data-testid={`feeling-stat-${f.id}`}>
-                    <span className={`w-28 shrink-0 truncate ${f.id === 'hendaye' ? 'text-xs font-semibold tracking-widest' : 'font-serif italic'}`}>{f.label}</span>
-                    <div className="flex-1">
-                      <Progress value={(f.days / Math.max(1, a.logged)) * 100} color={f.color} className="h-1.5" />
-                    </div>
-                    <span className="w-24 shrink-0 text-right text-xs text-soft">
-                      {f.days} j · int. {String(f.avgLevel).replace('.', ',')}/3
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Section>
-
-          {(a.score.days > 0 || a.rated.count > 0) && <RatingsSection a={a} prev={prev} />}
-
-          <WellbeingSections a={a} prev={prev} />
-
-          <Section title="Calendrier">
-            <Heatmap a={a} today={today} focus={focus} trackers={trackers} />
-            {focusTracker && (
-              <button className="text-xs text-rasp" onClick={() => setFocus(null)}>
-                Afficher les humeurs (au lieu de « {focusTracker.name} »)
-              </button>
-            )}
-          </Section>
-
-          <Section title="Tendances">
-            <div className="card space-y-3 p-3">
-              <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-                {metrics.map((m) => (
-                  <button
-                    key={m.id}
-                    className={`chip shrink-0 ${!focusTracker && metric.id === m.id ? 'chip-on' : ''}`}
-                    onClick={() => {
-                      setFocus(null);
-                      setMetricId(m.id);
-                    }}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-              <Bars data={series} color={metric.color} format={metric.format} testid="trend" partialLast={inProgress} />
-              <p className="text-[11px] text-soft">
-                {metric.label} sur les {series.length} dernières périodes{metric.days ? ' (en jours)' : ''}. « – » : aucune donnée sur la période.
-                {inProgress ? ' * période en cours, pas encore complète.' : ''}
-              </p>
-            </div>
-          </Section>
-
-          {a.logged > 0 && <BalanceSection poles={poles} logged={a.logged} />}
-
-
-          <Section title="Activité par activité">
-            <div className="card divide-y divide-line/70 px-3 py-1">
-              <div className="flex items-center gap-2 py-1.5 text-[10px] uppercase tracking-wider text-soft">
-                <span className="flex-1">Activité</span>
-                <span className="w-12 text-right">jours</span>
-                <span className="w-14 text-right">% jours</span>
-              </div>
-              {a.perTracker
-                .filter((p) => p.days > 0)
-                .map((p) => (
-                  <button
-                    key={p.tracker.id}
-                    onClick={() => setFocus(focus === p.tracker.id ? null : p.tracker.id)}
-                    className={`flex w-full items-center gap-2 py-2 text-left text-sm ${focus === p.tracker.id ? 'font-semibold text-rasp' : ''}`}
-                    data-testid={`row-${p.tracker.id}`}
-                  >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white" style={{ background: p.tracker.color }}>
-                      <Icon name={p.tracker.icon} size={12} />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">
-                      {p.tracker.name}
-                      {p.spent > 0 && <span className="ml-1 text-xs font-normal text-soft">· {eur(p.spent)}</span>}
-                    </span>
-                    <span className="w-12 text-right">{p.days}</span>
-                    <span className="w-14 text-right text-soft">{a.logged >= REVIEW.young ? fmtPct(p.freq) : ''}</span>
-                  </button>
-                ))}
-              {a.totalActivities === 0 && <p className="py-3 text-center text-sm text-soft">Aucune activité sur cette période.</p>}
-            </div>
-            <p className="text-[11px] text-soft">Touche une activité pour la voir dans le calendrier et dans les tendances.</p>
-          </Section>
-
-          {(a.people.length > 0 || a.places.length > 0) && (
-            <Section title="Mon monde">
-              <div className="grid gap-3 sm:grid-cols-2">
-                {a.people.length > 0 && (
-                  <div className="card space-y-1.5 p-3">
-                    <div className="label">Les personnes que j'ai le plus vues</div>
-                    {a.people.slice(0, 8).map(({ contact: c, days }) => (
-                      <div key={c.id} className="flex items-center gap-2 text-sm" data-testid={`people-count-${c.id}`}>
-                        <span className="w-20 shrink-0 truncate">{c.name}</span>
-                        <div className="flex-1">
-                          <Progress value={(days / a.people[0].days) * 100} color={c.color} className="h-1.5" />
-                        </div>
-                        <span className="w-10 text-right font-semibold text-plum">{days} j</span>
-                      </div>
+              {/* Les vraies conclusions juste après le bilan, pas tout en bas de la page. */}
+              {cross.length > 0 && (
+                <Section title="Ce que je remarque">
+                  <div className="card space-y-2 p-3" data-testid="crossings">
+                    {cross.map((c) => (
+                      <p key={c.id} className="rounded-xl bg-blush/50 px-3 py-2 text-sm text-plum">
+                        {c.text}
+                      </p>
                     ))}
-                    <p className="pt-1 text-[11px] text-soft">
-                      Vie sociale : {a.key.social.days} jour{a.key.social.days > 1 ? 's' : ''} avec au moins une personne{a.logged >= REVIEW.young ? ` (${fmtPct(a.key.social.freq)} des jours)` : ''}.
+                    <p className="text-[11px] text-soft">
+                      Sur tes {CROSS.days} derniers jours, seulement quand l'écart est net et qu'il y a au moins 8 jours de chaque côté. Ce sont des observations, pas des causes : un jour de sport est
+                      peut-être aussi un jour où tu avais plus de temps.
                     </p>
                   </div>
+                </Section>
+              )}
+
+              <Wrapped a={a} prev={prev} />
+
+              <div className="card space-y-2 p-4" data-testid="completion">
+                {a.logged < REVIEW.young ? (
+                  <>
+                    <div className="flex items-baseline justify-between">
+                      <div className="label">Début de ton journal</div>
+                      <div className="font-serif text-xl font-semibold text-plum">
+                        Jour {a.logged} sur {REVIEW.young}
+                      </div>
+                    </div>
+                    <Progress value={(a.logged / REVIEW.young) * 100} />
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-baseline justify-between">
+                      <div className="label">Journal rempli</div>
+                      <div className="font-serif text-xl font-semibold text-plum">
+                        {a.logged} jours sur {a.elapsed}
+                      </div>
+                    </div>
+                    <Progress value={a.completion * 100} />
+                  </>
                 )}
-                {a.places.length > 0 && (
+              </div>
+            </>
+          )}
+
+          {tab === 'vie' && (
+            <>
+              <Section title="L'essentiel">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                  {tiles.map((t) => (
+                    <div key={t.id} className={`card p-3 ${t.dark ? 'bg-plum text-onaccent' : ''}`} data-testid={`tile-${t.id}`}>
+                      <div className={`text-[11px] font-medium uppercase tracking-wider ${t.dark ? 'text-white/80' : 'text-soft'}`}>{t.label}</div>
+                      <div className="mt-0.5 font-serif text-[28px] font-semibold leading-none" data-testid={`tile-${t.id}-days`}>
+                        {t.c.days}
+                        <span className={`ml-1 font-sans text-xs font-normal ${t.dark ? 'text-white/80' : 'text-soft'}`}>jour{t.c.days > 1 ? 's' : ''}</span>
+                      </div>
+                      <div className={t.dark ? '[&_*]:!text-white/80' : ''}>
+                        <Delta cur={t.c.days} prev={prorata(t.p.days)} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Section>
+
+              <ActivitiesByGroup
+                a={a}
+                onPick={(id) => {
+                  setFocus(id);
+                  setTabState('evolution');
+                }}
+              />
+
+              {(a.people.length > 0 || a.places.length > 0) && <WorldSection a={a} />}
+
+              {a.agenda && a.agenda.events + a.agenda.tasks + a.agenda.upcoming > 0 && <AgendaSection a={a} />}
+
+              {a.spent.total > 0 && <SpentSection a={a} prev={prev} />}
+            </>
+          )}
+
+          {tab === 'bien' && (
+            <>
+              <Section title="Humeurs et états">
+                <div className="card flex flex-wrap items-center gap-5 p-4">
+                  <Donut
+                    parts={a.moods.map((m) => ({ value: m.days, color: MOODS[m.value - 1].color, label: MOODS[m.value - 1].label }))}
+                    center={
+                      moodTop ? (
+                        <>
+                          <span className="font-serif text-lg italic text-plum" data-testid="mood-dominant">
+                            {moodTop.label}
+                          </span>
+                          <span className="text-[10px] text-soft">humeur dominante</span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-soft">pas encore de note</span>
+                      )
+                    }
+                  />
+                  <div className="min-w-[9rem] flex-1 space-y-1">
+                    {a.moods
+                      .slice()
+                      .reverse()
+                      .map((m) => (
+                        <div key={m.value} className="flex items-center gap-2 text-sm">
+                          <span className="h-2.5 w-2.5 rounded-full" style={{ background: MOODS[m.value - 1].color }} />
+                          <span className="flex-1 font-serif italic">{MOODS[m.value - 1].label}</span>
+                          <span className="text-soft">{m.days} j</span>
+                        </div>
+                      ))}
+                    {a.moodAvg && (
+                      <div className="pt-1 text-xs text-soft" data-testid="mood-avg">
+                        Moyenne {String(a.moodAvg).replace('.', ',')}/5 {prev.moodAvg ? `(préc. ${String(prev.moodAvg).replace('.', ',')})` : ''}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                {a.feelings.length > 0 && (
                   <div className="card space-y-1.5 p-3">
-                    <div className="label">Mes lieux</div>
-                    {a.places.slice(0, 8).map(({ contact: c, days }) => (
-                      <div key={c.id} className="flex items-center gap-2 text-sm" data-testid={`place-count-${c.id}`}>
-                        <MapPin size={12} className="shrink-0 text-soft" />
-                        <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                        <span className="font-semibold text-plum">{days} j</span>
+                    <div className="label">États les plus fréquents</div>
+                    {a.feelings.slice(0, 8).map((f) => (
+                      <div key={f.id} className="flex items-center gap-2 text-sm" data-testid={`feeling-stat-${f.id}`}>
+                        <span className={`w-28 shrink-0 truncate ${f.id === 'hendaye' ? 'text-xs font-semibold tracking-widest' : 'font-serif italic'}`}>{f.label}</span>
+                        <div className="flex-1">
+                          <Progress value={(f.days / Math.max(1, a.logged)) * 100} color={f.color} className="h-1.5" />
+                        </div>
+                        <span className="w-24 shrink-0 text-right text-xs text-soft">
+                          {f.days} j · int. {String(f.avgLevel).replace('.', ',')}/3
+                        </span>
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
-            </Section>
+              </Section>
+
+              {(a.score.days > 0 || a.rated.count > 0) && <RatingsSection a={a} prev={prev} />}
+
+              <WellbeingSections a={a} prev={prev} />
+
+              {(a.symptoms.pms.length > 0 || a.symptoms.period.length > 0 || a.key.period.days > 0) && <CycleSection a={a} />}
+            </>
           )}
 
-          {(a.symptoms.pms.length > 0 || a.symptoms.period.length > 0 || a.key.period.days > 0) && (
-            <Section title="Mon cycle">
-              <div className="card space-y-2 p-3 text-sm">
-                <div>
-                  Règles : <b>{a.key.period.days}</b> jour{a.key.period.days > 1 ? 's' : ''} · SPM : <b>{a.key.pms.days}</b> jour{a.key.pms.days > 1 ? 's' : ''}
-                </div>
-                {a.symptoms.pms.length > 0 && (
-                  <div>
-                    <div className="label">Symptômes prémenstruels</div>
-                    <div className="mt-1 flex flex-wrap gap-1.5">
-                      {a.symptoms.pms.map(([s, n]) => (
-                        <span key={s} className="rounded-full bg-blush/70 px-2.5 py-1 text-xs text-plum">
-                          {s} · {n}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+          {tab === 'evolution' && (
+            <>
+              <Section title="Calendrier">
+                <Heatmap a={a} today={today} focus={focus} trackers={trackers} />
+                {focusTracker && (
+                  <button className="text-xs text-rasp" onClick={() => setFocus(null)}>
+                    Afficher les humeurs (au lieu de « {focusTracker.name} »)
+                  </button>
                 )}
-                {a.symptoms.period.length > 0 && (
-                  <div>
-                    <div className="label">Pendant les règles</div>
-                    <div className="mt-1 flex flex-wrap gap-1.5">
-                      {a.symptoms.period.map(([s, n]) => (
-                        <span key={s} className="rounded-full bg-blush/70 px-2.5 py-1 text-xs text-plum">
-                          {s} · {n}
-                        </span>
-                      ))}
-                    </div>
+              </Section>
+
+              <Section title="Tendances">
+                <div className="card space-y-3 p-3">
+                  <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+                    {metrics.map((m) => (
+                      <button
+                        key={m.id}
+                        className={`chip shrink-0 ${!focusTracker && metric.id === m.id ? 'chip-on' : ''}`}
+                        onClick={() => {
+                          setFocus(null);
+                          setMetricId(m.id);
+                        }}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
                   </div>
-                )}
-              </div>
-            </Section>
-          )}
-
-          {a.agenda && a.agenda.events + a.agenda.tasks + a.agenda.upcoming > 0 && <AgendaSection a={a} />}
-
-          {a.spent.total > 0 && (
-            <Section title="Dépenses de mes journées">
-              <div className="card space-y-1.5 p-3">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-soft">Total saisi depuis le journal</span>
-                  <span className="font-serif text-2xl font-semibold text-plum" data-testid="spent-total">
-                    {eur(a.spent.total)}
-                  </span>
+                  <Bars data={series} color={metric.color} format={metric.format} testid="trend" partialLast={inProgress} />
+                  <p className="text-[11px] text-soft">
+                    {metric.label} sur les {series.length} dernières périodes{metric.days ? ' (en jours)' : ''}. « – » : aucune donnée sur la période.
+                    {inProgress ? ' * période en cours, pas encore complète.' : ''}
+                  </p>
                 </div>
-                {a.spent.byTracker.map((s) => (
-                  <div key={s.tracker.id} className="flex items-center gap-2 text-sm">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.tracker.color }} />
-                    <span className="flex-1">{s.tracker.name}</span>
-                    <span>{eur(s.amount)}</span>
-                  </div>
-                ))}
-                <p className="pt-1 text-[11px] text-soft">Ces montants sont déjà comptés dans ton Budget (une seule fois). Précédente période : {eur(prev.spent.total)}.</p>
-              </div>
-            </Section>
+              </Section>
+
+              {a.logged > 0 && <BalanceSection poles={poles} logged={a.logged} />}
+            </>
           )}
         </>
       )}
     </div>
+  );
+}
+
+type StatsTab = 'resume' | 'vie' | 'bien' | 'evolution';
+const STATS_TABS: { id: StatsTab; label: string }[] = [
+  { id: 'resume', label: 'Résumé' },
+  { id: 'vie', label: 'Ma vie' },
+  { id: 'bien', label: 'Bien-être' },
+  { id: 'evolution', label: 'Évolution' },
+];
+
+/** Mes activités rangées par rubrique, avec les mêmes couleurs que dans le journal. */
+function ActivitiesByGroup({ a, onPick }: { a: Analytics; onPick: (trackerId: string) => void }) {
+  const used = a.perTracker.filter((p) => p.days > 0);
+  const groups = GROUP_ORDER.map((g) => ({ g, rows: used.filter((p) => p.tracker.group === g).sort((x, y) => y.days - x.days) })).filter((x) => x.rows.length);
+  return (
+    <Section title="Mes activités">
+      {!groups.length && <p className="card p-4 text-center text-sm text-soft">Aucune activité sur cette période.</p>}
+      <div className="space-y-3">
+        {groups.map(({ g, rows }) => (
+          <div key={g} className="card overflow-hidden border-l-4" style={{ borderLeftColor: GROUP_COLOR[g] }} data-testid={`stats-group-${g}`}>
+            <div className="flex items-center gap-2 px-4 py-2.5" style={{ background: `${GROUP_COLOR[g]}14` }}>
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: GROUP_COLOR[g] }} />
+              <span className="font-serif text-lg font-semibold text-plum">{GROUP_LABEL[g]}</span>
+            </div>
+            <div className="divide-y divide-line/70 px-4">
+              {rows.map((p) => (
+                <button key={p.tracker.id} onClick={() => onPick(p.tracker.id)} className="flex w-full items-center gap-2.5 py-2.5 text-left text-sm" data-testid={`row-${p.tracker.id}`}>
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white" style={{ background: p.tracker.color }}>
+                    <Icon name={p.tracker.icon} size={12} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {p.tracker.name}
+                    {p.spent > 0 && <span className="ml-1 text-xs text-soft">· {eur(p.spent)}</span>}
+                  </span>
+                  <span className="shrink-0 font-semibold text-plum">
+                    {p.days} <span className="text-xs font-normal text-soft">j</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      {groups.length > 0 && <p className="text-[11px] text-soft">Touche une activité pour voir son évolution.</p>}
+    </Section>
+  );
+}
+
+function WorldSection({ a }: { a: Analytics }) {
+  return (
+    <Section title="Mon monde">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {a.people.length > 0 && (
+          <div className="card space-y-1.5 p-3">
+            <div className="label">Les personnes que j'ai le plus vues</div>
+            {a.people.slice(0, 8).map(({ contact: c, days }) => (
+              <div key={c.id} className="flex items-center gap-2 text-sm" data-testid={`people-count-${c.id}`}>
+                <span className="w-20 shrink-0 truncate">{c.name}</span>
+                <div className="flex-1">
+                  <Progress value={(days / a.people[0].days) * 100} color={c.color} className="h-1.5" />
+                </div>
+                <span className="w-10 text-right font-semibold text-plum">{days} j</span>
+              </div>
+            ))}
+            <p className="pt-1 text-[11px] text-soft">
+              Vie sociale : {a.key.social.days} jour{a.key.social.days > 1 ? 's' : ''} avec au moins une personne.
+            </p>
+          </div>
+        )}
+        {a.places.length > 0 && (
+          <div className="card space-y-1.5 p-3">
+            <div className="label">Mes lieux</div>
+            {a.places.slice(0, 8).map(({ contact: c, days }) => (
+              <div key={c.id} className="flex items-center gap-2 text-sm" data-testid={`place-count-${c.id}`}>
+                <MapPin size={12} className="shrink-0 text-soft" />
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <span className="font-semibold text-plum">{days} j</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function CycleSection({ a }: { a: Analytics }) {
+  return (
+    <Section title="Mon cycle">
+      <div className="card space-y-2 p-3 text-sm">
+        <div>
+          Règles : <b>{a.key.period.days}</b> jour{a.key.period.days > 1 ? 's' : ''} · SPM : <b>{a.key.pms.days}</b> jour{a.key.pms.days > 1 ? 's' : ''}
+        </div>
+        {a.symptoms.pms.length > 0 && (
+          <div>
+            <div className="label">Symptômes prémenstruels</div>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {a.symptoms.pms.map(([s, n]) => (
+                <span key={s} className="rounded-full bg-blush/70 px-2.5 py-1 text-xs text-plum">
+                  {s} · {n}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+        {a.symptoms.period.length > 0 && (
+          <div>
+            <div className="label">Pendant les règles</div>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {a.symptoms.period.map(([s, n]) => (
+                <span key={s} className="rounded-full bg-blush/70 px-2.5 py-1 text-xs text-plum">
+                  {s} · {n}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function SpentSection({ a, prev }: { a: Analytics; prev: Analytics }) {
+  return (
+    <Section title="Dépenses de mes journées">
+      <div className="card space-y-1.5 p-3">
+        <div className="flex items-baseline justify-between">
+          <span className="text-sm text-soft">Total saisi depuis le journal</span>
+          <span className="font-serif text-2xl font-semibold text-plum" data-testid="spent-total">
+            {eur(a.spent.total)}
+          </span>
+        </div>
+        {a.spent.byTracker.map((s) => (
+          <div key={s.tracker.id} className="flex items-center gap-2 text-sm">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.tracker.color }} />
+            <span className="flex-1">{s.tracker.name}</span>
+            <span>{eur(s.amount)}</span>
+          </div>
+        ))}
+        <p className="pt-1 text-[11px] text-soft">Ces montants sont déjà comptés dans ton Budget (une seule fois). Précédente période : {eur(prev.spent.total)}.</p>
+      </div>
+    </Section>
   );
 }
 
@@ -632,7 +700,11 @@ function Wrapped({ a, prev }: { a: Analytics; prev: Analytics }) {
     <div className="space-y-2">
       <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0" data-testid="wrapped">
         {cards.map((c) => (
-          <div key={c.k} className="flex h-44 w-[72%] shrink-0 snap-center flex-col justify-end rounded-3xl p-5 text-white shadow-lift sm:w-64" style={{ background: `linear-gradient(140deg,${c.from},${c.to})` }}>
+          <div
+            key={c.k}
+            className="flex h-44 w-[72%] shrink-0 snap-center flex-col justify-end rounded-3xl p-5 text-white shadow-lift sm:w-64"
+            style={{ background: `linear-gradient(140deg,${c.from},${c.to})` }}
+          >
             <div className={`line-clamp-3 font-serif font-semibold leading-tight ${c.big.length > 28 ? 'text-[21px]' : 'text-[30px]'} ${c.italic ? 'italic' : ''}`}>{c.big}</div>
             <div className="mt-1 text-xs uppercase tracking-[0.14em] text-white/80">{c.small}</div>
           </div>
@@ -707,7 +779,22 @@ function WellbeingSections({ a, prev }: { a: Analytics; prev: Analytics }) {
             </div>
             <div className="flex h-3 overflow-hidden rounded-full bg-blush">
               {s.quality.map((q) =>
-                q.nights ? <div key={q.value} style={{ width: `${(q.nights / Math.max(1, s.quality.reduce((n, x) => n + x.nights, 0))) * 100}%`, background: SLEEP_QUALITY[q.value - 1].color }} /> : null,
+                q.nights ? (
+                  <div
+                    key={q.value}
+                    style={{
+                      width: `${
+                        (q.nights /
+                          Math.max(
+                            1,
+                            s.quality.reduce((n, x) => n + x.nights, 0),
+                          )) *
+                        100
+                      }%`,
+                      background: SLEEP_QUALITY[q.value - 1].color,
+                    }}
+                  />
+                ) : null,
               )}
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-soft">
@@ -743,7 +830,7 @@ function WellbeingSections({ a, prev }: { a: Analytics; prev: Analytics }) {
                 <div className="font-serif text-2xl font-semibold text-plum" data-testid="fmj-days">
                   {f.days}
                 </div>
-                <div className="text-[10px] uppercase tracking-wider text-soft">jours{a.logged >= REVIEW.young ? ` · ${fmtPct(f.days / Math.max(1, a.logged))}` : ''}</div>
+                <div className="text-[10px] uppercase tracking-wider text-soft">jours</div>
               </div>
               <div>
                 <div className="font-serif text-2xl font-semibold text-plum">{f.gratitudes}</div>
@@ -805,7 +892,7 @@ function AgendaSection({ a }: { a: Analytics }) {
           {g.planned} rendez-vous prévu{g.planned > 1 ? 's' : ''} : {g.events} {g.events > 1 ? 'ont' : 'a'} eu lieu
           {lost ? `, ${g.cancelled} annulé${g.cancelled > 1 ? 's' : ''}, ${g.noshow} manqué${g.noshow > 1 ? 's' : ''}` : ''}
           {g.unconfirmed ? `, ${g.unconfirmed} à confirmer (pas encore comptés)` : ''}.
-          {g.tasks > 0 ? ` ${fmtPct(g.doneRate)} des tâches prévues jusqu'à aujourd'hui sont faites${g.doneLate ? `, dont ${g.doneLate} après un report` : ''}.` : ''}
+          {g.tasks > 0 ? ` ${g.done} sur ${g.tasks} tâches prévues jusqu'à aujourd'hui sont faites${g.doneLate ? `, dont ${g.doneLate} après un report` : ''}.` : ''}
           {g.dropped ? ` ${g.dropped} retirée${g.dropped > 1 ? 's' : ''} par toi car plus nécessaire${g.dropped > 1 ? 's' : ''} (non comptée${g.dropped > 1 ? 's' : ''}).` : ''}
           {g.routine.total > 0 ? ` Tâches récurrentes : ${g.routine.done} sur ${g.routine.total}.` : ''} Une tâche reportée compte pour le jour où elle était prévue au départ.
         </p>
@@ -826,7 +913,8 @@ function AgendaSection({ a }: { a: Analytics }) {
         )}
         {g.moodWithEvents !== undefined && g.moodWithout !== undefined && (
           <p className="rounded-xl bg-blush/50 px-3 py-2 text-xs text-plum" data-testid="agenda-mood">
-            Humeur moyenne les jours avec un rendez-vous vécu : <b>{n1(g.moodWithEvents)}/5</b> ({g.moodWithN} j) · sans : <b>{n1(g.moodWithout)}/5</b> ({g.moodWithoutN} j). Une observation, pas une cause.
+            Humeur moyenne les jours avec un rendez-vous vécu : <b>{n1(g.moodWithEvents)}/5</b> ({g.moodWithN} j) · sans : <b>{n1(g.moodWithout)}/5</b> ({g.moodWithoutN} j). Une observation, pas une
+            cause.
           </p>
         )}
       </div>
@@ -881,8 +969,7 @@ function BalanceSection({ poles, logged }: { poles: PoleStat[]; logged: number }
             <div className="flex items-baseline justify-between text-sm">
               <span>{p.label}</span>
               <span className="text-xs text-soft">
-                {p.days} j · {fmtPct(p.share)}
-                {p.usual !== undefined ? ` · d'habitude ${fmtPct(p.usual)}` : ''}
+                {p.days} j
               </span>
             </div>
             <div className="relative h-2 rounded-full bg-blush">
@@ -892,7 +979,7 @@ function BalanceSection({ poles, logged }: { poles: PoleStat[]; logged: number }
           </div>
         ))}
         <p className="text-[11px] text-soft">
-          Part de tes {logged} jours renseignés où chaque pôle apparaît au moins une fois. Le trait indique ton habitude (médiane des 3 périodes précédentes). Pas de note globale : c'est à toi de voir ce qui te convient.
+          Sur tes {logged} jours notés. Le petit trait montre ton habitude.
         </p>
       </div>
     </Section>
