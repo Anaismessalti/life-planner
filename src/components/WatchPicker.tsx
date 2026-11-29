@@ -68,7 +68,18 @@ export function WatchPicker({ date, item, filmOnly, onChange }: { date: ISODate;
                 {s === 'fini' ? 'Fini' : 'En cours'}
               </button>
             ))}
-            <button className="ml-auto text-xs font-medium text-rasp" onClick={() => navigate('notes', 'films')} data-testid="watch-complete">
+            <button
+              className="ml-auto text-xs font-medium text-rasp"
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('lp-media-focus', linked.id);
+                } catch {
+                  /* rien */
+                }
+                navigate('notes', 'films');
+              }}
+              data-testid="watch-complete"
+            >
               Noter, résumer →
             </button>
           </div>

@@ -132,7 +132,8 @@ ok('Journal : « où j’en suis » enregistré dans la liste', (await idb('medi
 await shot('journal-serie');
 await page.getByTestId('watch-complete').click();
 await page.waitForSelector('[data-testid=media]');
-ok('« Noter, résumer » ouvre Films & livres', (await page.locator('[data-testid=media-card]', { hasText: 'The bear' }).count()) === 1);
+ok('« Noter, résumer » ouvre directement la fiche de la série', (await page.getByTestId('media-title').inputValue()) === 'The bear');
+await page.keyboard.press('Escape');
 // Un film déjà dans la liste : relié, pas de doublon
 await page.goto(BASE + '#/journal');
 await page.waitForSelector('[data-testid=day-editor]');
@@ -148,6 +149,14 @@ await page.getByTestId('watch-title').fill('THE BEAR');
 await page.getByTestId('watch-add').click();
 await page.waitForTimeout(400);
 ok('Un titre déjà dans la liste est relié sans doublon', (await idb('media')).length === before);
+await page.getByTestId('with-done').click();
+await page.getByTestId('tracker-tr-cinema').click();
+await page.getByTestId('watch-title').fill('Wicked');
+await page.getByTestId('watch-add').click();
+await page.waitForTimeout(400);
+await page.goto(BASE + '#/notes/films');
+await page.waitForSelector('[data-testid=media]');
+ok('Un film vu au ciné apparaît tout de suite dans Films & livres (« Vu ou lu cette semaine »)', (await page.getByTestId('media-recent').textContent()).includes('Wicked'));
 
 // --- Random thoughts ---
 await page.goto(BASE + '#/notes/thoughts');

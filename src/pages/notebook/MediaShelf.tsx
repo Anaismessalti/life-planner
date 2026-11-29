@@ -1,7 +1,7 @@
 // Films, séries, livres : ce que je regarde ou lis, ce qui reste à finir, ce que j'en ai pensé.
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BookOpen, Clapperboard, Plus, Star, Trash2, Tv } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { create, db, update } from '../../db/db';
 import type { ISODate, Media } from '../../db/types';
 import { diffDays, fmt, toISO, todayISO } from '../../lib/dates';
@@ -69,6 +69,29 @@ export function MediaShelf() {
     for (const m of all) c[m.status === 'abandon' ? 'fini' : m.status] = (c[m.status === 'abandon' ? 'fini' : m.status] || 0) + 1;
     return c;
   }, [all]);
+  // Venue du journal (« Noter, résumer ») : on ouvre directement ce titre, dans le bon onglet.
+  useEffect(() => {
+    let id: string | null = null;
+    try {
+      id = sessionStorage.getItem('lp-media-focus');
+      sessionStorage.removeItem('lp-media-focus');
+    } catch {
+      /* rien */
+    }
+    const m = id && all.find((x) => x.id === id);
+    if (m) {
+      setFilter(m.status === 'abandon' ? 'fini' : m.status);
+      setOpen(m.id);
+    } else if (id) {
+      try {
+        sessionStorage.setItem('lp-media-focus', id);
+      } catch {
+        /* rien */
+      }
+    }
+  }, [all]);
+  // Ce que tu as fini ces 7 derniers jours (un film vu hier soir, par exemple) reste visible en haut d'« En cours ».
+  const recent = all.filter((m) => m.status === 'fini' && m.finishedAt && diffDays(today, m.finishedAt) <= 7).sort((a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || ''));
   const list = all
     .filter((m) => (filter === 'fini' ? m.status === 'fini' || m.status === 'abandon' : m.status === filter))
     .sort((a, b) => (filter === 'fini' ? (b.finishedAt || '').localeCompare(a.finishedAt || '') : b.updatedAt - a.updatedAt));
@@ -89,9 +112,29 @@ export function MediaShelf() {
         </button>
       </div>
 
-      {!list.length && (
+      {filter === 'encours' && recent.length > 0 && (
+        <div className="space-y-2 rounded-2xl border border-line bg-card p-3" data-testid="media-recent">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-soft">Vu ou lu cette semaine</div>
+          <div className="flex flex-wrap gap-1.5">
+            {recent.map((m) => (
+              <button key={m.id} className="chip" onClick={() => setOpen(m.id)} data-testid="media-recent-item">
+                {m.title}
+                {!m.rating && <span className="text-xs text-rasp">· à noter</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!list.length && !(filter === 'encours' && recent.length) && (
         <p className="py-6 text-center font-serif text-[17px] italic text-soft">
-          {filter === 'encours' ? 'Rien en cours. Un film, une série, un livre ?' : filter === 'afinir' ? 'Rien qui traîne. Bravo.' : filter === 'envie' ? 'Note ici ce que tu as envie de voir ou de lire.' : 'Tes films, séries et livres terminés arriveront ici.'}
+          {filter === 'encours'
+            ? 'Rien en cours. Un film, une série, un livre ?'
+            : filter === 'afinir'
+              ? 'Rien qui traîne. Bravo.'
+              : filter === 'envie'
+                ? 'Note ici ce que tu as envie de voir ou de lire.'
+                : 'Tes films, séries et livres terminés arriveront ici.'}
         </p>
       )}
 
@@ -215,7 +258,15 @@ export function MediaEditor({ id, defaultStatus, onClose }: { id?: string; defau
     >
       <div className="space-y-4" data-testid="media-editor">
         <Segmented value={f.kind || 'serie'} onChange={(v) => setF({ kind: v })} options={(['film', 'serie', 'livre'] as const).map((k) => ({ value: k, label: KIND_LABEL[k] }))} className="w-full" />
-        <input className="input text-lg" placeholder="Titre" value={f.title || ''} onChange={(e) => setF({ title: e.target.value })} autoFocus={!existing} aria-label="Titre" data-testid="media-title" />
+        <input
+          className="input text-lg"
+          placeholder="Titre"
+          value={f.title || ''}
+          onChange={(e) => setF({ title: e.target.value })}
+          autoFocus={!existing}
+          aria-label="Titre"
+          data-testid="media-title"
+        />
         <div className="flex flex-wrap gap-1.5">
           {(['envie', 'encours', 'afinir', 'fini', 'abandon'] as const).map((s) => (
             <button key={s} type="button" className={`chip ${f.status === s ? 'chip-on' : ''}`} onClick={() => setF(statusPatch(f, s, today))} data-testid={`media-status-${s}`}>
@@ -233,7 +284,12 @@ export function MediaEditor({ id, defaultStatus, onClose }: { id?: string; defau
         </div>
         {f.status !== 'fini' && f.status !== 'envie' && (
           <Field label="Où j'en suis">
-            <input className="input" placeholder={f.kind === 'livre' ? 'ex : page 120' : f.kind === 'serie' ? 'ex : saison 2, épisode 4' : 'ex : 1 h 10'} value={f.progress || ''} onChange={(e) => setF({ progress: e.target.value })} />
+            <input
+              className="input"
+              placeholder={f.kind === 'livre' ? 'ex : page 120' : f.kind === 'serie' ? 'ex : saison 2, épisode 4' : 'ex : 1 h 10'}
+              value={f.progress || ''}
+              onChange={(e) => setF({ progress: e.target.value })}
+            />
           </Field>
         )}
         <Field label="Ma note" group>

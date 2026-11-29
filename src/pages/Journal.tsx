@@ -1243,7 +1243,14 @@ function ItemPanel({
         <button className="btn-soft px-3 py-2 text-xs" onClick={onRemove} data-testid="item-remove">
           <Trash2 size={14} /> Retirer
         </button>
-        <button className="btn-primary ml-auto px-5 py-2 text-xs" onClick={onDone} data-testid="with-done">
+        <button
+          className="btn-primary ml-auto px-5 py-2 text-xs"
+          onClick={() => {
+            if ((formOf(tracker) === 'watch' || tracker.id === 'tr-cinema') && !item.media) toast('Écris le titre pour qu’il aille dans Films & livres');
+            onDone();
+          }}
+          data-testid="with-done"
+        >
           OK
         </button>
       </div>
