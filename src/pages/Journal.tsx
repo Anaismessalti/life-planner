@@ -10,6 +10,7 @@ import { eur, parseAmount } from '../lib/finance';
 import { useToday } from '../lib/hooks';
 import { COLORS, Icon } from '../lib/icons';
 import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, MOODS } from '../lib/journal';
+import { DAY_TYPES, DAY_TYPE_LABEL, OUTING_FAMILIES, SLEPT_LABEL, WHERE_LABEL, dayType, familyOf, isOuting, isWeekend, vibeOf, whereOf, type SleptAt, type Where } from '../lib/lifemap';
 import { FEELINGS, FEELING_BY_ID, FEELING_ZONES, FORMS, formOf, setJournalExpense, zoneOf, type FeelingZone } from '../lib/lifeforms';
 import { FiveMinuteCard, SleepCard } from './JournalWell';
 import { DayMemoryFields } from '../components/Memories';
@@ -477,6 +478,11 @@ function FmjView({ date, setDate, today, logs }: { date: ISODate; setDate: (d: I
 function itemSummary(it: DayItem, t: Tracker, names: Map<string, string>, amount?: number, withDetail = true) {
   const spec = FORMS[formOf(t)];
   const bits: string[] = [];
+  if (isOuting(t)) {
+    bits.push(vibeOf(it, t) === 'soiree' ? 'soirée' : 'chill');
+    const w = it.where;
+    if (w) bits.push(WHERE_LABEL[w].toLowerCase());
+  }
   if (it.alone) bits.push('seule');
   bits.push(...[...(it.people || []), ...(it.places || [])].map((id) => names.get(id) || '').filter(Boolean));
   if (spec.level && it.level) bits.push(spec.level.options[it.level - 1]?.toLowerCase() || '');
@@ -486,6 +492,123 @@ function itemSummary(it: DayItem, t: Tracker, names: Map<string, string>, amount
   if (amount) bits.push(eur(amount));
   if (it.detail && withDetail) bits.push(it.detail);
   return bits.filter(Boolean).join(', ');
+}
+
+/** Ma journée : un seul type par jour (bureau, télétravail, congé, voyage, malade, week-end). */
+function DayTypeRow({
+  date,
+  log,
+  trackers,
+  editing,
+  onDetails,
+  onCleared,
+}: {
+  date: ISODate;
+  log?: DayLog;
+  trackers: Tracker[];
+  editing: string | null;
+  onDetails: (id: string) => void;
+  onCleared: (t: Tracker) => void;
+}) {
+  const types = DAY_TYPES.map((id) => trackers.find((t) => t.id === id)).filter((t): t is Tracker => !!t);
+  if (!types.length) return null;
+  const current = dayType(log);
+  const chosen = new Set((log?.items || []).filter((i) => (DAY_TYPES as readonly string[]).includes(i.trackerId)).map((i) => i.trackerId));
+  const suggest = !chosen.size && isWeekend(date) ? 'tr-weekend' : undefined;
+  const pick = async (t: Tracker) => {
+    const on = chosen.has(t.id) && chosen.size === 1;
+    const removed = types.filter((x) => chosen.has(x.id) && (on || x.id !== t.id));
+    await saveLog(date, (cur) => {
+      const rest = cur.items.filter((i) => !(DAY_TYPES as readonly string[]).includes(i.trackerId) || (!on && i.trackerId === t.id));
+      return { items: on || rest.some((i) => i.trackerId === t.id) ? rest : [...rest, { trackerId: t.id }] };
+    });
+    for (const x of removed) onCleared(x);
+  };
+  const detailed = types.find((t) => chosen.has(t.id) && (t.id === 'tr-voyage' || t.id === 'tr-malade'));
+  return (
+    <section className="card overflow-hidden border-l-4" style={{ borderLeftColor: GROUP_COLOR.journee }} data-testid="day-type">
+      <div className="flex items-center justify-between gap-2 px-4 py-3" style={{ background: `${GROUP_COLOR.journee}14` }}>
+        <span className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: GROUP_COLOR.journee }} />
+          <span className="font-serif text-lg font-semibold text-plum">Ma journée</span>
+        </span>
+        {current.check && <span className="text-xs text-rasp">Bureau ou télétravail ?</span>}
+      </div>
+      <div className="grid grid-cols-3 gap-2 px-4 pb-4 pt-3">
+        {types.map((t) => {
+          const on = chosen.has(t.id);
+          return (
+            <button
+              key={t.id}
+              className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border px-2 text-sm font-medium transition active:scale-95 ${on ? 'border-transparent text-white shadow-soft' : suggest === t.id ? 'border-dashed border-mauve text-plum' : 'border-line bg-card text-ink/80'}`}
+              style={on ? { background: t.color } : undefined}
+              onClick={() => pick(t)}
+              aria-pressed={on}
+              data-testid={`daytype-${t.id}`}
+            >
+              <Icon name={t.icon} size={15} className="hidden shrink-0 sm:block" />
+              <span className="truncate">{DAY_TYPE_LABEL[t.id as keyof typeof DAY_TYPE_LABEL] || t.name}</span>
+            </button>
+          );
+        })}
+        {detailed && (
+          <button className={`col-span-3 text-left text-xs ${editing === detailed.id ? 'text-plum' : 'text-rasp'}`} onClick={() => onDetails(detailed.id)} data-testid="daytype-details">
+            {editing === detailed.id ? 'Masquer les détails' : detailed.id === 'tr-voyage' ? '+ Destination, avec qui, dépense' : '+ Symptômes'}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Où j'ai dormi (la nuit qui précède ce jour). */
+function SleptAtCard({ date, log, contacts }: { date: ISODate; log?: DayLog; contacts: Contact[] }) {
+  const where = log?.sleep?.where as SleptAt | undefined;
+  const host = log?.sleep?.host;
+  const people = contacts.filter((c) => c.kind === 'person' && !c.deleted);
+  const set = (p: { where?: SleptAt; host?: string }) => saveLog(date, (cur) => ({ sleep: { ...(cur.sleep || {}), ...p } }));
+  const color = '#5C7FA3';
+  return (
+    <section className="card overflow-hidden border-l-4" style={{ borderLeftColor: color }} data-testid="slept-at">
+      <div className="flex items-center gap-2 px-4 py-3" style={{ background: `${color}14` }}>
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
+        <span className="font-serif text-lg font-semibold text-plum">Où j'ai dormi</span>
+      </div>
+      <div className="space-y-3 px-4 pb-4 pt-3">
+        <div className="flex flex-wrap gap-2">
+          {(Object.keys(SLEPT_LABEL) as SleptAt[]).map((w) => {
+            const on = where === w;
+            return (
+              <button
+                key={w}
+                className={`chip min-h-[38px] ${on ? 'chip-on' : ''}`}
+                onClick={() => set(on ? { where: undefined, host: undefined } : { where: w, host: w === 'home' || w === 'away' ? undefined : host })}
+                aria-pressed={on}
+                data-testid={`slept-${w}`}
+              >
+                {SLEPT_LABEL[w]}
+              </button>
+            );
+          })}
+        </div>
+        {where && where !== 'home' && where !== 'away' && people.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-soft">Chez qui ?</div>
+            <div className="flex flex-wrap gap-1.5">
+              {people.map((c) => {
+                const on = host === c.id;
+                return (
+                  <button key={c.id} className={`chip ${on ? 'chip-on' : ''}`} onClick={() => set({ host: on ? undefined : c.id })} aria-pressed={on} data-testid={`slept-host-${c.id}`}>
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
 }
 
 /** Note de 1 à 10 en un geste ; retoucher la même note l'enlève. */
@@ -645,8 +768,9 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
   const groups = GROUP_ORDER.filter((g) => !(g === 'priere' && date === today))
     .map((g) => ({
       g,
-      list: trackers.filter((t) => (t.group || 'autres') === g),
+      list: trackers.filter((t) => (t.group || 'autres') === g && (!t.hidden || items.some((i) => i.trackerId === t.id))),
     }))
+    .filter((x) => x.g !== 'journee')
     .filter((x) => x.list.length);
   const filled = items.filter((i) => trackers.some((t) => t.id === i.trackerId)).length;
 
@@ -681,6 +805,31 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
 
       <FeelingsPicker date={date} value={log?.feelings} part="hendaye" />
 
+      <DayTypeRow
+        date={date}
+        log={log}
+        trackers={trackers}
+        editing={editing}
+        onDetails={(id) => setEditing(editing === id ? null : id)}
+        onCleared={async (t) => {
+          if (amounts.get(t.id)) await setJournalExpense(date, t, undefined, undefined, contacts);
+          if (editing === t.id) setEditing(null);
+        }}
+      />
+      {editing && DAY_TYPES.includes(editing as any) && items.some((i) => i.trackerId === editing) && trackers.some((t) => t.id === editing) && (
+        <ItemPanel
+          key={`${date}-${editing}`}
+          date={date}
+          tracker={trackers.find((t) => t.id === editing)!}
+          item={items.find((i) => i.trackerId === editing)!}
+          amount={amounts.get(editing)}
+          contacts={contacts}
+          onChange={(p) => patchItem(editing, p)}
+          onRemove={() => removeItem(trackers.find((t) => t.id === editing)!)}
+          onDone={() => setEditing(null)}
+        />
+      )}
+
       {groups.map(({ g, list }) => (
         <section key={g} className="card overflow-hidden border-l-4" style={{ borderLeftColor: GROUP_COLOR[g] }} data-testid="journal-group">
           <button
@@ -703,28 +852,38 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
           </button>
           {(isOpen(g) || countIn(list) > 0) && (
             <div className="space-y-2 px-4 pb-4 pt-3">
-              <div className="flex flex-wrap gap-2">
-                {list
-                  .filter((t) => isOpen(g) || items.some((i) => i.trackerId === t.id))
-                  .map((t) => {
-                    const it = items.find((i) => i.trackerId === t.id);
-                    const sum = it ? itemSummary(it, t, names, amounts.get(t.id), false) : '';
-                    return (
-                      <button
-                        key={t.id}
-                        className={`chip min-h-[38px] ${it ? 'border-transparent text-white shadow-soft' : ''} ${editing === t.id ? 'ring-2 ring-plum ring-offset-1' : ''}`}
-                        style={it ? { background: t.color } : undefined}
-                        onClick={() => toggle(t)}
-                        aria-pressed={!!it}
-                        data-testid={`tracker-${t.id}`}
-                      >
-                        <Icon name={t.icon} size={14} />
-                        {t.name}
-                        {sum && <span className="max-w-[13rem] truncate opacity-90">· {sum}</span>}
-                      </button>
-                    );
-                  })}
-              </div>
+              {(g === 'sorties'
+                ? OUTING_FAMILIES.map((f) => ({ f, ts: list.filter((t) => familyOf(t) === f.id) })).filter((x) => x.ts.length)
+                : [{ f: null as null | { id: string; label: string }, ts: list }]
+              ).map(({ f, ts }) =>
+                ts.some((t) => isOpen(g) || items.some((i) => i.trackerId === t.id)) ? (
+                  <div key={f?.id || 'all'} className="space-y-1.5" data-testid={f ? `family-${f.id}` : undefined}>
+                    {f && isOpen(g) && <div className="text-[11px] font-medium uppercase tracking-wider text-soft">{f.label}</div>}
+                    <div className="flex flex-wrap gap-2">
+                      {ts
+                        .filter((t) => isOpen(g) || items.some((i) => i.trackerId === t.id))
+                        .map((t) => {
+                          const it = items.find((i) => i.trackerId === t.id);
+                          const sum = it ? itemSummary(it, t, names, amounts.get(t.id), false) : '';
+                          return (
+                            <button
+                              key={t.id}
+                              className={`chip min-h-[38px] ${it ? 'border-transparent text-white shadow-soft' : ''} ${editing === t.id ? 'ring-2 ring-plum ring-offset-1' : ''}`}
+                              style={it ? { background: t.color } : undefined}
+                              onClick={() => toggle(t)}
+                              aria-pressed={!!it}
+                              data-testid={`tracker-${t.id}`}
+                            >
+                              <Icon name={t.icon} size={14} />
+                              {t.name}
+                              {sum && <span className="max-w-[13rem] truncate opacity-90">· {sum}</span>}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                ) : null,
+              )}
               {/* Les commentaires, en entier : on les relit sans rouvrir chaque activité. */}
               {list.some((t) => t.id !== editing && items.find((i) => i.trackerId === t.id)?.detail) && (
                 <div className="space-y-1.5" data-testid="day-comments">
@@ -758,6 +917,8 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
           )}
         </section>
       ))}
+
+      <SleptAtCard date={date} log={log} contacts={contacts} />
 
       <div className="space-y-2">
         <div className="label">En quelques mots</div>
@@ -975,6 +1136,36 @@ function ItemPanel({
 
   return (
     <div className="anim-rise space-y-3 rounded-2xl bg-blush/50 p-3" data-testid="item-panel">
+      {isOuting(tracker) && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className={sub}>Ambiance</div>
+            <div className="flex gap-1.5">
+              {(['chill', 'soiree'] as const).map((v) => {
+                const on = vibeOf(item, tracker) === v;
+                return (
+                  <button key={v} onClick={() => onChange({ vibe: v })} className={pill(on)} aria-pressed={on} data-testid={`vibe-${v}`}>
+                    {v === 'chill' ? 'Chill' : 'Soirée'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className={sub}>Où</div>
+            <div className="flex flex-wrap gap-1.5">
+              {(['out', 'host', 'home'] as Where[]).map((w) => {
+                const on = whereOf(item, tracker) === w;
+                return (
+                  <button key={w} onClick={() => onChange({ where: w })} className={pill(on)} aria-pressed={on} data-testid={`where-${w}`}>
+                    {WHERE_LABEL[w]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
       {spec.people && row('person', people, 'Avec qui ?')}
       {spec.places && row('place', places, spec.placesLabel || 'Où ?')}
       {spec.rate && (

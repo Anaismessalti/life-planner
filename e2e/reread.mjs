@@ -13,7 +13,7 @@ const LONG = 'Apéro au Perchoir avec Léa.\nOn a parlé de son nouveau job, de 
 
 await page.goto(BASE + '#/journal/2026-11-27');
 await page.waitForTimeout(700);
-await page.getByTestId('tracker-tr-apero').click();
+await page.getByTestId('tracker-tr-verre').click();
 const box = page.getByTestId('item-comment');
 const h0 = (await box.boundingBox()).height;
 await box.fill(LONG);
@@ -23,7 +23,7 @@ ok('Le commentaire grandit avec le texte', h1 > h0 * 1.8, `${Math.round(h0)} →
 const scroll = await box.evaluate((el) => el.scrollHeight - el.clientHeight);
 ok('Tout le commentaire est visible, sans défilement dans le champ', scroll <= 2, `${scroll}px cachés`);
 // Fermer le panneau tout de suite, sans quitter le champ : rien ne doit se perdre
-await page.getByTestId('tracker-tr-apero').click();
+await page.getByTestId('tracker-tr-verre').click();
 await page.waitForTimeout(500);
 const shown = page.getByTestId('day-comment').filter({ hasText: 'Lisbonne' });
 await page.screenshot({ path: 'e2e/shots/iphone-commentaire.png' });

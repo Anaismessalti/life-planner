@@ -299,7 +299,7 @@ export function analyze(
     })
     .sort((a, b) => b.days - a.days || a.tracker.order - b.tracker.order);
 
-  const groups: TrackerGroup[] = ['priere', 'sorties', 'amour', 'social', 'moi', 'cycle', 'sante', 'soin', 'maison', 'travail', 'etudes', 'autres'];
+  const groups: TrackerGroup[] = ['priere', 'journee', 'sorties', 'amour', 'social', 'moi', 'cycle', 'sante', 'soin', 'maison', 'travail', 'etudes', 'autres'];
   const perGroup = Object.fromEntries(groups.map((g) => [g, c(gDays.get(g))])) as Record<TrackerGroup, Count>;
 
   const moodVals = inP.map((l) => l.mood).filter((m): m is number => typeof m === 'number' && m >= 1 && m <= 5);
@@ -385,13 +385,13 @@ export function analyze(
     perTracker,
     perGroup,
     key: {
-      work: c(formUnion('work')),
+      work: c(union('tr-bureau', 'tr-teletravail')),
       remote: c(union('tr-teletravail')),
       office: c(union('tr-bureau')),
       outings: perGroup.sorties,
       resto: c(union('tr-diner')),
       cafe: c(union('tr-cafe')),
-      party: c(union('tr-soiree')),
+      party: c(union('tr-soiree', 'tr-boite')),
       rest: c(formUnion('rest')),
       sport: c(formUnion('sport')),
       hendaye: c(hendayeDays),

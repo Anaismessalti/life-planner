@@ -229,7 +229,7 @@ export interface Grocery extends BaseRecord {
 }
 
 export type TrackerForm = 'outing' | 'cafe' | 'work' | 'sport' | 'period' | 'pms' | 'rest' | 'travel' | 'spend' | 'simple' | 'social' | 'sleep' | 'health' | 'sick';
-export type TrackerGroup = 'priere' | 'sorties' | 'amour' | 'social' | 'moi' | 'cycle' | 'sante' | 'soin' | 'maison' | 'travail' | 'etudes' | 'autres';
+export type TrackerGroup = 'priere' | 'journee' | 'sorties' | 'amour' | 'social' | 'moi' | 'cycle' | 'sante' | 'soin' | 'maison' | 'travail' | 'etudes' | 'autres';
 
 /** Une activité ou un état à suivre au quotidien (sortie, verre, bureau, congé…). */
 export interface Tracker extends BaseRecord {
@@ -241,6 +241,8 @@ export interface Tracker extends BaseRecord {
   group: TrackerGroup;
   /** Formulaire contextuel (avec qui, lieu, dépense, symptômes…). Par défaut : déduit de l'activité. */
   form?: TrackerForm;
+  /** Ancienne activité remplacée : visible seulement sur les jours où elle a été notée. */
+  hidden?: boolean;
 }
 
 /** Une personne (amie, famille, animal) ou un lieu (bar, boîte, resto) à sélectionner dans le journal. */
@@ -271,6 +273,10 @@ export interface DayItem {
   rating?: number;
   /** Ajouté automatiquement depuis ce rendez-vous de l'agenda (retiré s'il est annulé). */
   fromEvent?: string;
+  /** Sortie : ambiance chill ou vraie soirée (sinon, celle du type). */
+  vibe?: 'chill' | 'soiree';
+  /** Sortie : chez moi, chez quelqu'un ou dehors. */
+  where?: 'home' | 'host' | 'out';
 }
 
 /** Journal d'une journée. id = date (YYYY-MM-DD) : jamais de doublon, même entre appareils. */
@@ -317,6 +323,9 @@ export interface DaySleep {
   quality?: number;
   /** Réveils nocturnes, sieste, rêves… */
   tags?: string[];
+  /** Où j'ai dormi cette nuit-là, et chez qui (identifiant d'une personne). */
+  where?: 'home' | 'friend' | 'partner' | 'family' | 'away';
+  host?: string;
 }
 
 export interface FiveMinute {

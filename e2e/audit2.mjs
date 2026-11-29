@@ -55,7 +55,7 @@ ok('Supprimer une tâche : « Annuler » la fait revenir', (await page.locator('
 // 4. Retirer une activité du journal s'annule (avec son commentaire)
 await page.goto(BASE + '#/journal/2026-11-28');
 await page.waitForTimeout(600);
-await page.getByTestId('tracker-tr-apero').click();
+await page.getByTestId('tracker-tr-verre').click();
 await page.getByTestId('item-comment').fill('Au Perchoir avec Léa');
 await page.getByTestId('item-comment').blur();
 await page.waitForTimeout(400);
@@ -64,7 +64,7 @@ await page.waitForTimeout(300);
 await page.locator('button:has-text("Annuler")').last().click();
 await page.waitForTimeout(600);
 const log = (await idb('daylogs')).find((l) => l.date === '2026-11-28');
-ok('Retirer une activité : « Annuler » la remet avec son commentaire', log?.items.some((i) => i.trackerId === 'tr-apero' && i.detail === 'Au Perchoir avec Léa'));
+ok('Retirer une activité : « Annuler » la remet avec son commentaire', log?.items.some((i) => i.trackerId === 'tr-verre' && i.detail === 'Au Perchoir avec Léa'));
 
 // 5. Restaurer demande confirmation
 await page.goto(BASE + '#/settings');

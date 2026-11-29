@@ -128,7 +128,14 @@ function expectMonth(m) {
   const resto = days.filter((l) => l.items.some((i) => i.trackerId === 'tr-diner')).length;
   const spent = Math.round(expenses.filter((e) => e.journal && e.date.startsWith(m)).reduce((a, e) => a + e.amount, 0) * 100) / 100;
   const leaDays = days.filter((l) => l.items.some((i) => i.people?.includes('pe-lea'))).length;
-  return { logged, outings, hendaye, remote, work, moodAvg, resto, spent, leaDays };
+  // Nouvelle organisation : on compte les sorties (pas les jours) et un seul type de journée par jour.
+  const outingItems = days.reduce((n, l) => n + l.items.filter((i) => OUT.includes(i.trackerId)).length, 0);
+  const leaOutings = days.reduce((n, l) => n + l.items.filter((i) => OUT.includes(i.trackerId) && i.people?.includes('pe-lea')).length, 0);
+  const has = (l, id) => l.items.some((i) => i.trackerId === id);
+  const strong = (l) => ['tr-malade', 'tr-voyage', 'tr-conge'].some((id) => has(l, id));
+  const office = days.filter((l) => has(l, 'tr-bureau') && !strong(l)).length;
+  const remoteOnly = days.filter((l) => has(l, 'tr-teletravail') && !has(l, 'tr-bureau') && !strong(l)).length;
+  return { logged, outings, hendaye, remote, work, moodAvg, resto, spent, leaDays, outingItems, leaOutings, office, remoteOnly };
 }
 const oct = expectMonth('2026-10');
 const octVariable = Math.round(expenses.filter((e) => e.date.startsWith('2026-10')).reduce((a, e) => a + e.amount, 0) * 100) / 100;
@@ -261,27 +268,27 @@ ok(`Analytics : complétion ${oct.logged} jours sur 31`, (await page.getByTestId
 ok('Bilan : « Mon mois en bref » avec la part de jours renseignés', (await page.getByTestId('review').textContent()).includes('Mon mois en bref') && (await page.getByTestId('review-coverage').textContent()).includes(`${oct.logged} jours sur 31`));
 ok('Bilan : comment je l’ai vécu (humeur sur assez de jours)', (await page.getByTestId('review-lived').textContent()).includes('humeur moyenne'));
 await statsTab('Ma vie');
-const tile = async (id) => parseInt(await page.getByTestId(`tile-${id}-days`).textContent());
-ok(`Analytics : ${oct.outings} jours de sortie`, (await tile('outings')) === oct.outings, String(await tile('outings')));
-ok(`Analytics : ${oct.hendaye} jours HENDAYE`, (await tile('hendaye')) === oct.hendaye, String(await tile('hendaye')));
-ok(`Analytics : ${oct.work} jours travaillés`, (await tile('work')) === oct.work, String(await tile('work')));
-ok(`Analytics : ${oct.remote} jours de télétravail`, (await tile('remote')) === oct.remote);
-ok(`Analytics : ${oct.resto} restos`, oct.resto === 0 ? true : (await tile('resto')) === oct.resto);
+const outingsShown = async () => parseInt(await page.getByTestId('outings-total').textContent());
+const dayCount = async (id) => ((await page.getByTestId(`daytype-count-${id}`).count()) ? parseInt(await page.getByTestId(`daytype-count-${id}`).textContent()) : 0);
+ok(`Ma vie : ${oct.outingItems} sorties`, (await outingsShown()) === oct.outingItems, String(await outingsShown()));
+ok(`Ma vie : ${oct.office} jours au bureau`, (await dayCount('tr-bureau')) === oct.office, String(await dayCount('tr-bureau')));
+ok(`Ma vie : ${oct.remoteOnly} jours de télétravail`, (await dayCount('tr-teletravail')) === oct.remoteOnly, String(await dayCount('tr-teletravail')));
+ok(`Ma vie : ${oct.resto} restos / dîners`, oct.resto === 0 || (await page.getByTestId('outing-type-tr-diner').textContent()).includes(String(oct.resto)));
 ok(`Analytics : dépenses du journal ${eurFr(oct.spent)}`, norm(await page.getByTestId('spent-total').textContent()) === norm(eurFr(oct.spent)));
-ok(`Analytics : Léa ${oct.leaDays} jours`, oct.leaDays === 0 || (await page.getByTestId('people-count-pe-lea').textContent()).includes(`${oct.leaDays} j`));
+ok(`Avec qui : Léa ${oct.leaOutings} sorties`, oct.leaOutings === 0 || (await page.getByTestId('people-count-pe-lea').textContent()).includes(`${oct.leaOutings} sortie`));
 ok('Ma vie : aucun pourcentage', !(await page.getByTestId('analytics').textContent()).includes('%'));
 await statsTab('Bien-être');
+ok(`Bien-être : ${oct.hendaye} jours HENDAYE`, oct.hendaye === 0 || (await page.getByTestId('feeling-stat-hendaye').textContent()).includes(`${oct.hendaye} j`));
 ok(`Analytics : humeur moyenne ${oct.moodAvg}`, (await page.getByTestId('mood-avg').textContent()).includes(String(oct.moodAvg).replace('.', ',')));
 await statsTab('Évolution');
 ok('Équilibre : quatre pôles', (await page.locator('[data-testid=balance] [data-testid^=pole-]').count()) === 4);
 ok('Plus de colonne « % activités » ni de camembert des familles', !(await page.locator('text=% activités').count()) && !(await page.locator('text=Répartition des activités').count()));
 await page.screenshot({ path: 'e2e/shots/qa/analytics-oct.png', fullPage: true });
-// Filtre par famille
+// Tout le détail, rangé par famille
 await statsTab('Ma vie');
-await page.getByTestId('filter-cycle').click();
-await page.waitForTimeout(400);
-ok('Filtre « Mon cycle » : seules les activités du cycle', (await page.locator('[data-testid^=row-]').count()) === 2);
-await page.getByTestId('filter-cycle').click();
+await page.getByTestId('all-details').locator('summary').click();
+await page.waitForTimeout(300);
+ok('Tout le détail : Mon cycle a ses 2 activités', (await page.locator('[data-testid=stats-group-cycle] [data-testid^=row-]').count()) === 2);
 // Année et semaine à cheval
 await page.getByRole('button', { name: 'Année' }).click();
 await statsTab('Évolution');
@@ -310,8 +317,8 @@ await page.getByRole('button', { name: 'Mes stats' }).click();
 await page.getByRole('button', { name: 'Période précédente' }).click();
 await page.waitForTimeout(800);
 await statsTab('Ma vie');
-const expOut = oct.outings + (hadResto || daylogs.find((l) => l.date === '2026-10-05')?.items.some((i) => OUT.includes(i.trackerId)) ? 0 : 1);
-ok('Modification rétroactive prise en compte dans les stats', (await tile('outings')) === expOut, `${await tile('outings')} vs ${expOut}`);
+const expOut = oct.outingItems + (hadResto ? 0 : 1);
+ok('Modification rétroactive prise en compte dans les stats', (await outingsShown()) === expOut, `${await outingsShown()} vs ${expOut}`);
 ok('… et dans les dépenses du journal', hadResto || norm(await page.getByTestId('spent-total').textContent()) === norm(eurFr(Math.round((oct.spent + 31.9) * 100) / 100)));
 
 // Changement d'année : on avance l'horloge au 3 janvier 2027

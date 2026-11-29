@@ -1,11 +1,7 @@
 // Passerelles entre l'agenda et le journal : un rendez-vous « Dîner avec Léa » devient, en un geste, une sortie du journal.
 import type { Contact, DayItem, DayLog, Task, Tracker } from '../db/types';
 
-const norm = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase();
+const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Mot-clé (sans accent) → activité du journal. Le premier qui correspond gagne. */
 const RULES: [RegExp, string][] = [
@@ -14,9 +10,15 @@ const RULES: [RegExp, string][] = [
   [/\b(entretien|interview)\b/, 'tr-entretien'],
   [/\b(anniv|anniversaire|birthday)\b/, 'tr-anniv'],
   [/\bbrunch\b/, 'tr-brunch'],
-  [/\b(apero|aperitif|afterwork|after work)\b/, 'tr-apero'],
-  [/\b(verre|bar)\b/, 'tr-verre'],
-  [/\b(diner|dej|dejeuner|resto|restaurant)\b/, 'tr-diner'],
+  [/\b(apero|aperitif)\b.*\b(chez|appart|maison)\b/, 'tr-apero-appart'],
+  [/\b(apero|aperitif|afterwork|after work|verre|bar)\b/, 'tr-verre'],
+  [/\b(dej|dejeuner|lunch)\b/, 'tr-dejeuner'],
+  [/\b(diner|resto|restaurant)\b/, 'tr-diner'],
+  [/\b(patinoire|patin|patins)\b/, 'tr-patinoire'],
+  [/\b(marche de noel|marches de noel)\b/, 'tr-marche-noel'],
+  [/\b(spa|hammam|massage)\b/, 'tr-spa'],
+  [/\b(theatre|spectacle|stand-up|standup|comedy|humoriste)\b/, 'tr-spectacle'],
+  [/\b(balade|promenade|rando|randonnee)\b/, 'tr-balade'],
   [/\b(soiree|fete|party)\b/, 'tr-soiree'],
   [/\b(boite|club|clubbing)\b/, 'tr-boite'],
   [/\b(concert|festival)\b/, 'tr-concert'],
@@ -43,7 +45,7 @@ export interface Suggestion {
 /** Associe un rendez-vous à une activité du journal, avec les proches et lieux reconnus dans son titre ou son lieu. */
 export function suggestFromEvent(task: Task, trackers: Tracker[], contacts: Contact[]): Suggestion | undefined {
   const text = norm(`${task.title} ${task.location || ''}`);
-  const live = new Map(trackers.filter((t) => !t.deleted).map((t) => [t.id, t]));
+  const live = new Map(trackers.filter((t) => !t.deleted && !t.hidden).map((t) => [t.id, t]));
   let tracker: Tracker | undefined;
   // Un séjour rangé dans « Vacances et voyages » compte comme « Voyage » chaque jour (même « chez maman »).
   if (task.categoryId === 'cat-voyages' && task.endDate && task.date && task.endDate > task.date && live.has('tr-voyage')) tracker = live.get('tr-voyage');
@@ -82,9 +84,7 @@ export function mergeItem(items: DayItem[], add: DayItem): DayItem[] {
     const u = [...new Set([...(a || []), ...(b || [])])];
     return u.length ? u : undefined;
   };
-  return items.map((i) =>
-    i.trackerId === add.trackerId ? { ...i, people: uniq(i.people, add.people), places: uniq(i.places, add.places), detail: i.detail || add.detail } : i,
-  );
+  return items.map((i) => (i.trackerId === add.trackerId ? { ...i, people: uniq(i.people, add.people), places: uniq(i.places, add.places), detail: i.detail || add.detail } : i));
 }
 
 /** Habitudes : des activités du journal avec un objectif réaliste par semaine (jamais de série à perdre). */

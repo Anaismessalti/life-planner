@@ -302,7 +302,7 @@ export interface PoleStat {
 /** Quatre pôles, en part des jours renseignés. Pas de score global : un équilibre ne se résume pas à une note. */
 export function balance(a: Analytics, trackers: Tracker[], history: Analytics[] = []): PoleStat[] {
   const byId = new Map(trackers.map((t) => [t.id, t]));
-  const poleOf = (t: Tracker): Pole | undefined => (formOf(t) === 'rest' ? 'soin' : POLES.find((p) => p.groups.includes(t.group))?.id);
+  const poleOf = (t: Tracker): Pole | undefined => (formOf(t) === 'rest' ? 'soin' : formOf(t) === 'work' ? 'travail' : POLES.find((p) => p.groups.includes(t.group))?.id);
   const count = (x: Analytics) => {
     const m = new Map<Pole, number>();
     for (const l of x.byDate.values()) {

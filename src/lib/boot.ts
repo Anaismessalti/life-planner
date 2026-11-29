@@ -7,6 +7,7 @@ import { startSync, stopSync, queueEverything, waitFirstSync } from './sync/engi
 import { migrateJournal } from './lifeforms';
 import { repairData } from './repair';
 import { dropMeditationHabit } from './bridge';
+import { migrateLifeMap } from './lifemap';
 
 export async function boot() {
   await seedDefaults();
@@ -16,6 +17,7 @@ export async function boot() {
     await migrateJournal().catch((e) => console.error('Migration journal', e));
     await repairData().catch((e) => console.error('Réparation', e));
     await dropMeditationHabit().catch((e) => console.error('Habitudes', e));
+    await migrateLifeMap().catch((e) => console.error('Nouvelle organisation', e));
   });
   const synced = !!(await getMeta('firebaseConfig', null));
   // Avec la synchro : on récupère d'abord les changements des autres appareils (sinon une tâche

@@ -1,17 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, MapPin, Share, TrendingDown, TrendingUp } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MapPin, Share } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Progress, Section, Segmented, toast } from '../components/ui';
 import { db } from '../db/db';
 import type { Contact, DayLog, ISODate, Tracker, TrackerGroup } from '../db/types';
 import { WEEKDAYS_SHORT, addDays, capitalize, fmt, monthOf, range, weekStart } from '../lib/dates';
-import { analyze, periodOf, shiftPeriod, trend, type Analytics, type Count, type PeriodKind } from '../lib/analytics';
+import { analyze, periodOf, shiftPeriod, trend, type Analytics, type PeriodKind } from '../lib/analytics';
 import { eur, monthSummary } from '../lib/finance';
 import { DEFAULT_HABITS, normalizeHabits, type HabitSetting } from '../lib/bridge';
 import { useFinance, useSetting } from '../lib/hooks';
 import { balance, buildReview, crossings, habitsOver, CROSS, REVIEW, type PoleStat, type Review } from '../lib/review';
 import { Icon } from '../lib/icons';
 import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, MOODS } from '../lib/journal';
+import { DAY_TYPE_COLOR, DAY_TYPE_LABEL, SLEPT_LABEL, WHERE_LABEL, lifeStats, type LifeStats } from '../lib/lifemap';
 import { SLEEP_QUALITY, fmtDuration } from '../lib/wellbeing';
 import { shareWrapped, wrappedCards } from '../lib/wrapped';
 import { periodMoments } from '../lib/memories';
@@ -83,37 +84,6 @@ function Bars({
   );
 }
 
-/** Écart avec la période précédente, ramené au même nombre de jours renseignés (sinon un mois en cours paraît toujours « en baisse »). */
-function Delta({ cur, prev, unit = 'j' }: { cur: number; prev: number | null; unit?: string }) {
-  if (prev === null) return <span className="text-[10px] text-soft">pas de point de comparaison</span>;
-  const d = Math.round(cur - prev);
-  if (!d) return <span className="text-[10px] text-soft">comme d’habitude</span>;
-  const up = d > 0;
-  return (
-    <span className="inline-flex items-center gap-0.5 text-[10px] text-soft">
-      {up ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
-      {up ? '+' : ''}
-      {String(d).replace('.', ',')}
-      {unit} vs période préc.
-    </span>
-  );
-}
-
-const EXTRA_TILES: [string, string][] = [
-  ['tr-date', 'Rencards'],
-  ['tr-couple', 'En amoureux'],
-  ['tr-famille', 'Famille'],
-  ['tr-brunch', 'Brunchs'],
-  ['tr-shopping', 'Shopping'],
-  ['tr-malade', 'Malade'],
-  ['tr-craquage', 'Craquages'],
-  ['tr-nospend', 'No spend days'],
-];
-const trackerCount = (x: Analytics, id: string): Count => {
-  const p = x.perTracker.find((r) => r.tracker.id === id);
-  return { days: p?.days || 0, freq: p?.freq || 0 };
-};
-
 type Metric = { id: string; label: string; fn: (a: Analytics) => number | null; format?: (v: number) => string; color: string; days?: boolean };
 const orNull = (v?: number) => (v === undefined ? null : v);
 
@@ -150,11 +120,11 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
   const crossEnd = period.to < today ? period.to : today;
   const cross = useMemo(() => crossings(logs, trackers, crossEnd), [logs, trackers, crossEnd]);
   const poles = useMemo(() => balance(a, trackers, history), [a, trackers, history]);
+  const life = useMemo(() => lifeStats(logs, trackers, period.from, period.to < today ? period.to : today, a.elapsed), [logs, trackers, period, today, a.elapsed]);
+  const prevPeriod = useMemo(() => shiftPeriod(period, -1), [period]);
+  const prevLife = useMemo(() => lifeStats(logs, trackers, prevPeriod.from, prevPeriod.to, prev.elapsed), [logs, trackers, prevPeriod, prev.elapsed]);
   const isFuture = period.from > today;
   const inProgress = period.from <= today && period.to >= today;
-  /** Rythme de la période précédente ramené aux jours renseignés de celle-ci. */
-  const prorata = (prevDays: number) => (prev.logged >= 5 && a.logged > 0 ? (prevDays / prev.logged) * a.logged : null);
-  const usedGroups = GROUP_ORDER.filter((g) => trackers.some((t) => t.group === g));
 
   const metrics: Metric[] = [
     { id: 'outings', label: 'Jours de sortie', fn: (x) => x.key.outings.days, color: '#A83278', days: true },
@@ -189,23 +159,6 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
       }),
     [kind, anchor, metric.id, logs, trackers, contacts, expenses, today, group],
   );
-
-  const tiles: { id: string; label: string; c: Count; p: Count; always?: boolean; dark?: boolean }[] = [
-    { id: 'work', label: 'Jours travaillés', c: a.key.work, p: prev.key.work, always: true },
-    { id: 'remote', label: 'Télétravail', c: a.key.remote, p: prev.key.remote },
-    { id: 'outings', label: 'Jours de sortie', c: a.key.outings, p: prev.key.outings, always: true },
-    { id: 'resto', label: 'Restos', c: a.key.resto, p: prev.key.resto },
-    { id: 'cafe', label: 'Cafés', c: a.key.cafe, p: prev.key.cafe },
-    { id: 'party', label: 'Soirées', c: a.key.party, p: prev.key.party },
-    { id: 'rest', label: 'Repos', c: a.key.rest, p: prev.key.rest },
-    { id: 'sport', label: 'Sport', c: a.key.sport, p: prev.key.sport },
-    { id: 'hendaye', label: 'HENDAYE', c: a.key.hendaye, p: prev.key.hendaye, always: true, dark: true },
-    { id: 'alcohol', label: 'Alcool', c: a.key.alcohol, p: prev.key.alcohol },
-    { id: 'period', label: 'Règles', c: a.key.period, p: prev.key.period },
-    { id: 'pms', label: 'SPM', c: a.key.pms, p: prev.key.pms },
-    { id: 'social', label: 'Jours avec mes proches', c: a.key.social, p: prev.key.social },
-    ...EXTRA_TILES.map(([id, label]) => ({ id, label, c: trackerCount(a, id), p: trackerCount(prev, id) })),
-  ].filter((t) => t.always || t.c.days || t.p.days);
 
   const moodTop = a.dominantMood ? MOODS[a.dominantMood - 1] : undefined;
 
@@ -242,19 +195,6 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
         <Segmented value={tab} onChange={setTab} options={STATS_TABS.map((t) => ({ value: t.id, label: t.label }))} className="w-full" />
       </div>
 
-      {tab === 'vie' && !isFuture && (
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          <button className={`chip shrink-0 ${!group ? 'chip-on' : ''}`} onClick={() => setGroup(null)}>
-            Tout
-          </button>
-          {usedGroups.map((g) => (
-            <button key={g} className={`chip shrink-0 ${group === g ? 'chip-on' : ''}`} onClick={() => setGroup(group === g ? null : g)} data-testid={`filter-${g}`}>
-              {GROUP_LABEL[g]}
-            </button>
-          ))}
-        </div>
-      )}
-
       {isFuture ? (
         <p className="text-center text-sm text-soft">Cette période n'a pas encore commencé.</p>
       ) : (
@@ -284,6 +224,8 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
 
               <Wrapped a={a} prev={prev} />
 
+              {a.agenda && a.agenda.events + a.agenda.tasks + a.agenda.upcoming > 0 && <AgendaSection a={a} />}
+
               <div className="card space-y-2 p-4" data-testid="completion">
                 {a.logged < REVIEW.young ? (
                   <>
@@ -312,36 +254,27 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
 
           {tab === 'vie' && (
             <>
-              <Section title="L'essentiel">
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                  {tiles.map((t) => (
-                    <div key={t.id} className={`card p-3 ${t.dark ? 'bg-plum text-onaccent' : ''}`} data-testid={`tile-${t.id}`}>
-                      <div className={`text-[11px] font-medium uppercase tracking-wider ${t.dark ? 'text-white/80' : 'text-soft'}`}>{t.label}</div>
-                      <div className="mt-0.5 font-serif text-[28px] font-semibold leading-none" data-testid={`tile-${t.id}-days`}>
-                        {t.c.days}
-                        <span className={`ml-1 font-sans text-xs font-normal ${t.dark ? 'text-white/80' : 'text-soft'}`}>jour{t.c.days > 1 ? 's' : ''}</span>
-                      </div>
-                      <div className={t.dark ? '[&_*]:!text-white/80' : ''}>
-                        <Delta cur={t.c.days} prev={prorata(t.p.days)} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Section>
+              <LifeCards life={life} prevLife={prev.logged >= 5 ? prevLife : undefined} contacts={contacts} periodWord={kind === 'week' ? 'la semaine' : kind === 'year' ? "l'année" : 'le mois'} />
 
-              <ActivitiesByGroup
-                a={a}
-                onPick={(id) => {
-                  setFocus(id);
-                  setTabState('evolution');
-                }}
-              />
-
-              {(a.people.length > 0 || a.places.length > 0) && <WorldSection a={a} />}
-
-              {a.agenda && a.agenda.events + a.agenda.tasks + a.agenda.upcoming > 0 && <AgendaSection a={a} />}
+              {a.places.length > 0 && <WorldSection a={a} />}
 
               {a.spent.total > 0 && <SpentSection a={a} prev={prev} />}
+
+              <details className="group" data-testid="all-details">
+                <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl border border-line bg-card px-4 py-3 font-serif text-lg font-semibold text-plum">
+                  Tout le détail
+                  <ChevronRight size={16} className="text-soft transition group-open:rotate-90" />
+                </summary>
+                <div className="pt-3">
+                  <ActivitiesByGroup
+                    a={a}
+                    onPick={(id) => {
+                      setFocus(id);
+                      setTabState('evolution');
+                    }}
+                  />
+                </div>
+              </details>
             </>
           )}
 
@@ -452,6 +385,150 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
   );
 }
 
+/** Ma vie en quatre réponses : quel genre de journées, quelles sorties, où j'ai dormi, avec qui. */
+function LifeCards({ life, prevLife, contacts, periodWord }: { life: LifeStats; prevLife?: LifeStats; contacts: Contact[]; periodWord: string }) {
+  const name = (id: string) => contacts.find((c) => c.id === id)?.name || '…';
+  const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  const o = life.outings;
+  const bar = (parts: { n: number; color: string; label: string }[], total: number) => (
+    <div className="flex h-3 overflow-hidden rounded-full bg-sunk" aria-hidden>
+      {parts
+        .filter((p) => p.n)
+        .map((p) => (
+          <div key={p.label} style={{ width: `${(p.n / total) * 100}%`, background: p.color }} title={`${p.label} : ${p.n}`} />
+        ))}
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      <Section title="Mes journées">
+        <div className="card space-y-3 p-4" data-testid="life-days">
+          {life.typed === 0 ? (
+            <p className="text-sm text-soft">Choisis « Ma journée » dans ton journal (bureau, télétravail, congé…) pour voir ici comment se répartissent tes jours.</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {life.days.map((d) => (
+                  <div key={d.id} className="flex items-baseline gap-1.5" data-testid={`daytype-count-${d.id}`}>
+                    <span className="h-2.5 w-2.5 self-center rounded-full" style={{ background: DAY_TYPE_COLOR[d.id] }} />
+                    <span className="font-serif text-2xl font-semibold text-plum">{d.days}</span>
+                    <span className="text-sm text-soft">{DAY_TYPE_LABEL[d.id].toLowerCase()}</span>
+                  </div>
+                ))}
+              </div>
+              {life.typed >= 5 &&
+                bar(
+                  [...life.days.map((d) => ({ n: d.days, color: DAY_TYPE_COLOR[d.id], label: DAY_TYPE_LABEL[d.id] })), { n: life.untyped, color: 'transparent', label: 'non noté' }],
+                  life.typed + life.untyped,
+                )}
+              {(life.untyped > 0 || life.check > 0) && (
+                <p className="text-xs text-soft">
+                  {life.untyped > 0 && `${plural(life.untyped, 'jour')} sans type noté.`}
+                  {life.check > 0 && ` ${plural(life.check, 'jour')} avec bureau et télétravail cochés : à vérifier.`}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </Section>
+
+      <Section title="Mes sorties">
+        <div className="card space-y-3 p-4" data-testid="life-outings">
+          {o.total === 0 ? (
+            <p className="text-sm text-soft">Aucune sortie notée sur {periodWord}.</p>
+          ) : (
+            <>
+              <div className="flex items-baseline gap-2">
+                <span className="font-serif text-3xl font-semibold text-plum" data-testid="outings-total">
+                  {o.total}
+                </span>
+                <span className="text-sm text-soft">
+                  sortie{o.total > 1 ? 's' : ''} ·{' '}
+                  <b className="text-plum" data-testid="outings-soiree">
+                    {plural(o.soiree, 'soirée')}
+                  </b>{' '}
+                  ·{' '}
+                  <b className="text-plum" data-testid="outings-chill">
+                    {o.chill} chill
+                  </b>
+                </span>
+              </div>
+              {o.total >= 3 &&
+                bar(
+                  [
+                    { n: o.soiree, color: '#7E2259', label: 'soirée' },
+                    { n: o.chill, color: '#F1B6CA', label: 'chill' },
+                  ],
+                  o.total,
+                )}
+              {prevLife && (
+                <p className="text-xs text-soft">
+                  Avant : {plural(prevLife.outings.total, 'sortie')}, dont {plural(prevLife.outings.soiree, 'soirée')}.
+                </p>
+              )}
+              <div className="divide-y divide-line/70">
+                {o.byType.map(({ tracker: t, count }) => (
+                  <div key={t.id} className="flex items-center gap-2.5 py-2 text-sm" data-testid={`outing-type-${t.id}`}>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white" style={{ background: t.color }}>
+                      <Icon name={t.icon} size={12} />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{t.name}</span>
+                    <span className="font-semibold text-plum">{count}</span>
+                  </div>
+                ))}
+              </div>
+              {o.where.home + o.where.host + o.where.out > 0 && (
+                <p className="text-xs text-soft" data-testid="outings-where">
+                  {(['out', 'host', 'home'] as const)
+                    .filter((w) => o.where[w])
+                    .map((w) => `${WHERE_LABEL[w]} ${o.where[w]}`)
+                    .join(' · ')}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </Section>
+
+      {life.nights.noted > 0 && (
+        <Section title="Mes nuits">
+          <div className="card space-y-2 p-4" data-testid="life-nights">
+            <p className="text-sm">
+              {life.nights.away === 0 ? (
+                `Toutes tes nuits notées (${life.nights.noted}) chez toi.`
+              ) : (
+                <>
+                  <b className="font-serif text-2xl text-plum">{life.nights.away}</b> nuit{life.nights.away > 1 ? 's' : ''} ailleurs
+                  {life.nights.byHost.length > 0 && ` : ${life.nights.byHost.map((h) => `${h.nights} chez ${name(h.id)}`).join(', ')}`}
+                </>
+              )}
+            </p>
+            <p className="text-xs text-soft">{life.nights.byWhere.map((w) => `${SLEPT_LABEL[w.id]} ${w.nights}`).join(' · ')}</p>
+          </div>
+        </Section>
+      )}
+
+      {life.people.length > 0 && (
+        <Section title="Avec qui">
+          <div className="card divide-y divide-line/70 px-4 py-1" data-testid="life-people">
+            {life.people.slice(0, 6).map((p) => (
+              <div key={p.id} className="flex items-center justify-between py-2 text-sm" data-testid={`people-count-${p.id}`}>
+                <span className="truncate">{name(p.id)}</span>
+                <span className="shrink-0 text-soft">
+                  {p.outings > 0 && <b className="text-plum">{plural(p.outings, 'sortie')}</b>}
+                  {p.outings > 0 && p.nights > 0 && ' · '}
+                  {p.nights > 0 && plural(p.nights, 'nuit')}
+                </span>
+              </div>
+            ))}
+            {life.people.length > 6 && <p className="py-2 text-xs text-soft">+ {life.people.length - 6} autres</p>}
+          </div>
+        </Section>
+      )}
+    </div>
+  );
+}
+
 type StatsTab = 'resume' | 'vie' | 'bien' | 'evolution';
 const STATS_TABS: { id: StatsTab; label: string }[] = [
   { id: 'resume', label: 'Résumé' },
@@ -502,23 +579,6 @@ function WorldSection({ a }: { a: Analytics }) {
   return (
     <Section title="Mon monde">
       <div className="grid gap-3 sm:grid-cols-2">
-        {a.people.length > 0 && (
-          <div className="card space-y-1.5 p-3">
-            <div className="label">Les personnes que j'ai le plus vues</div>
-            {a.people.slice(0, 8).map(({ contact: c, days }) => (
-              <div key={c.id} className="flex items-center gap-2 text-sm" data-testid={`people-count-${c.id}`}>
-                <span className="w-20 shrink-0 truncate">{c.name}</span>
-                <div className="flex-1">
-                  <Progress value={(days / a.people[0].days) * 100} color={c.color} className="h-1.5" />
-                </div>
-                <span className="w-10 text-right font-semibold text-plum">{days} j</span>
-              </div>
-            ))}
-            <p className="pt-1 text-[11px] text-soft">
-              Vie sociale : {a.key.social.days} jour{a.key.social.days > 1 ? 's' : ''} avec au moins une personne.
-            </p>
-          </div>
-        )}
         {a.places.length > 0 && (
           <div className="card space-y-1.5 p-3">
             <div className="label">Mes lieux</div>
@@ -968,9 +1028,7 @@ function BalanceSection({ poles, logged }: { poles: PoleStat[]; logged: number }
           <div key={p.id} className="space-y-1" data-testid={`pole-${p.id}`}>
             <div className="flex items-baseline justify-between text-sm">
               <span>{p.label}</span>
-              <span className="text-xs text-soft">
-                {p.days} j
-              </span>
+              <span className="text-xs text-soft">{p.days} j</span>
             </div>
             <div className="relative h-2 rounded-full bg-blush">
               <div className="h-2 rounded-full" style={{ width: `${Math.min(100, p.share * 100)}%`, background: p.color }} />
@@ -978,9 +1036,7 @@ function BalanceSection({ poles, logged }: { poles: PoleStat[]; logged: number }
             </div>
           </div>
         ))}
-        <p className="text-[11px] text-soft">
-          Sur tes {logged} jours notés. Le petit trait montre ton habitude.
-        </p>
+        <p className="text-[11px] text-soft">Sur tes {logged} jours notés. Le petit trait montre ton habitude.</p>
       </div>
     </Section>
   );

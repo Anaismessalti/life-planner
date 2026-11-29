@@ -151,27 +151,22 @@
       "extra": ""
     },
     {
-      "name": "Analytics : 14 jours de sortie",
+      "name": "Ma vie : 15 sorties",
       "pass": true,
-      "extra": "14"
+      "extra": "15"
     },
     {
-      "name": "Analytics : 3 jours HENDAYE",
+      "name": "Ma vie : 15 jours au bureau",
       "pass": true,
-      "extra": "3"
+      "extra": "15"
     },
     {
-      "name": "Analytics : 20 jours travaillés",
+      "name": "Ma vie : 5 jours de télétravail",
       "pass": true,
-      "extra": "20"
+      "extra": "5"
     },
     {
-      "name": "Analytics : 5 jours de télétravail",
-      "pass": true,
-      "extra": ""
-    },
-    {
-      "name": "Analytics : 3 restos",
+      "name": "Ma vie : 3 restos / dîners",
       "pass": true,
       "extra": ""
     },
@@ -181,12 +176,17 @@
       "extra": ""
     },
     {
-      "name": "Analytics : Léa 0 jours",
+      "name": "Avec qui : Léa 0 sorties",
       "pass": true,
       "extra": ""
     },
     {
       "name": "Ma vie : aucun pourcentage",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "Bien-être : 3 jours HENDAYE",
       "pass": true,
       "extra": ""
     },
@@ -206,7 +206,7 @@
       "extra": ""
     },
     {
-      "name": "Filtre « Mon cycle » : seules les activités du cycle",
+      "name": "Tout le détail : Mon cycle a ses 2 activités",
       "pass": true,
       "extra": ""
     },
@@ -223,7 +223,7 @@
     {
       "name": "Modification rétroactive prise en compte dans les stats",
       "pass": true,
-      "extra": "15 vs 15"
+      "extra": "16 vs 16"
     },
     {
       "name": "… et dans les dépenses du journal",

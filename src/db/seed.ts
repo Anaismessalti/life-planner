@@ -1,6 +1,7 @@
 import { db } from './db';
 import type { BaseRecord, BudgetCategory, Category, Collection, Contact, Grocery, TableName, Tracker } from './types';
 import { COLORS } from '../lib/icons';
+import { NEW_TRACKERS } from '../lib/lifemap';
 
 // Les données par défaut ont des horodatages à 1 : toute modification réelle (sur n'importe
 // quel appareil) l'emporte toujours sur elles lors de la synchronisation.
@@ -184,6 +185,13 @@ export async function seedDefaults() {
       LIFE_TRACKERS.map(([id, name, icon, color, group], i) => seedRec<Tracker>({ id, name, icon, color, group, order: (group === 'sorties' ? 10 : 200) + i })),
     );
     await db.meta.put({ key: 'seededTrackers3', value: true });
+  }
+  if (!(await db.meta.get('seededTrackers4'))) {
+    await putSeed(
+      'trackers',
+      NEW_TRACKERS.map(([id, name, icon, color, group], i) => seedRec<Tracker>({ id, name, icon, color, group, order: (group === 'sorties' ? 30 : -5) + i })),
+    );
+    await db.meta.put({ key: 'seededTrackers4', value: true });
   }
   if (!(await db.meta.get('seededPrayers'))) {
     await putSeed(

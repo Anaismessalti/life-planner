@@ -192,7 +192,13 @@ ok('Projets en cours visibles dans l’Agenda (À venir)', await page.locator('m
 // Journal des journées
 await page.locator('nav button:visible', { hasText: 'Journal' }).first().click();
 await page.getByTestId('mood-5').click();
-await page.getByTestId('tracker-tr-apero').click();
+ok('Journal : « Ma journée » visible tout de suite, sorties rangées par famille', (await page.getByTestId('day-type').count()) === 1 && (await page.getByTestId('family-fete').count()) === 1 && (await page.getByTestId('tracker-tr-alcool').count()) === 0 && (await page.getByTestId('tracker-tr-apero').count()) === 0);
+await page.getByTestId('daytype-tr-bureau').click();
+await page.getByTestId('daytype-tr-teletravail').click();
+await page.waitForTimeout(300);
+ok('Ma journée : un seul choix (télétravail remplace bureau)', (await page.getByTestId('daytype-tr-teletravail').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('daytype-tr-bureau').getAttribute('aria-pressed')) === 'false');
+await page.getByTestId('tracker-tr-verre').click();
+await page.getByTestId('vibe-soiree').click();
 await page.getByTestId('contact-pe-lea').click();
 await page.getByTestId('contact-pe-austin').click();
 await page.getByTestId('add-place').click();
@@ -208,10 +214,10 @@ if (await page.getByTestId('day-more').count()) await page.getByTestId('day-more
 await page.getByTestId('score-8').click();
 await page.waitForTimeout(300);
 ok('Journal : journée notée 8/10', (await page.getByTestId('day-score').textContent()).includes('8/10'));
-ok('Journal : soirée notée 9/10 visible sur l’activité', await page.locator('[data-testid=tracker-tr-apero]:has-text("9/10")').count());
+ok('Journal : soirée notée 9/10 visible sur l’activité', await page.locator('[data-testid=tracker-tr-verre]:has-text("9/10")').count());
 await page.getByTestId('group-moi').click(); // journal allégé : la famille s'ouvre d'un toucher
-await page.getByTestId('tracker-tr-alcool').click();
-ok('Journal : « Alcool » ne demande pas avec qui', (await page.locator('[data-testid=item-panel] >> text=Avec qui ?').count()) === 0);
+await page.getByTestId('tracker-tr-derive').click();
+ok('Journal : « Dérive » ne demande pas avec qui', (await page.locator('[data-testid=item-panel] >> text=Avec qui ?').count()) === 0);
 await page.getByTestId('with-done').click();
 await page.getByTestId('group-cycle').click();
 await page.getByTestId('tracker-tr-spm').click();
@@ -244,7 +250,10 @@ await page.getByTestId('fmj-tab-evening').click();
 await page.getByTestId('fmj-amazing-0').fill('fou rire au Perchoir');
 await page.waitForTimeout(900);
 ok('Five Minute Journal : 4 champs sur 11', (await page.getByTestId('fmj-count').textContent()).trim() === '4/11');
-ok('Journal : apéro avec Léa, Austin au Perchoir et dépense affichés', await page.locator('[data-testid=tracker-tr-apero]:has-text("Léa, Austin, Le Perchoir")').count() && await page.locator('[data-testid=tracker-tr-apero]:has-text("18,50")').count());
+ok('Journal : apéro avec Léa, Austin au Perchoir et dépense affichés', await page.locator('[data-testid=tracker-tr-verre]:has-text("Léa, Austin, Le Perchoir")').count() && await page.locator('[data-testid=tracker-tr-verre]:has-text("18,50")').count());
+await page.getByTestId('slept-friend').click();
+await page.getByTestId('slept-host-pe-lea').click();
+await page.waitForTimeout(300);
 await page.getByTestId('day-text').fill('Super soirée');
 await page.locator('button[aria-label="Jour précédent"]').click(); // tout de suite : le texte ne doit pas se perdre
 await page.waitForTimeout(300);
@@ -262,16 +271,18 @@ await page.waitForTimeout(500);
 ok('Stats : quatre onglets, Résumé d’abord', (await page.getByTestId('stats-tabs').locator('button').count()) === 4 && (await page.getByTestId('wrapped').count()) === 1 && (await page.getByTestId('tile-outings').count()) === 0);
 ok('Analytics : journal tout neuf, pas de faux 100 % (« Jour N sur 7 »)', /Jour \d sur 7/.test(await page.getByTestId('completion').textContent()));
 ok('Analytics : Wrapped du mois', (await page.getByTestId('wrapped').locator('> div').count()) >= 4);
+ok('Analytics : rendez-vous et tâches de l’agenda visibles (Résumé)', (await page.getByTestId('agenda-stats').count()) === 1);
 ok('Wrapped : HENDAYE parmi les premières cartes', (await page.getByTestId('wrapped').locator('> div').nth(2).textContent()).includes('HENDAYE') || (await page.getByTestId('wrapped').locator('> div').nth(1).textContent()).includes('HENDAYE'));
 await page.getByRole('button', { name: 'Ma vie', exact: true }).click();
 await page.waitForTimeout(300);
-ok('Analytics : 2 jours de sortie', (await page.getByTestId('tile-outings-days').textContent()).startsWith('2'));
-ok('Analytics : HENDAYE 1 jour', (await page.getByTestId('tile-hendaye-days').textContent()).startsWith('1'));
+ok('Ma vie : 2 sorties, 1 soirée et 1 chill', (await page.getByTestId('outings-total').textContent()).trim() === '2' && (await page.getByTestId('outings-soiree').textContent()).includes('1 soirée') && (await page.getByTestId('outings-chill').textContent()).includes('1 chill'));
+ok('Ma vie : 1 jour de télétravail', (await page.getByTestId('daytype-count-tr-teletravail').textContent()).includes('1'));
+ok('Ma vie : 1 nuit ailleurs, chez Léa', (await page.getByTestId('life-nights').textContent()).includes('1 chez Léa'));
 ok('Stats : activités rangées par rubrique, sans pourcentage', (await page.locator('[data-testid^=stats-group-]').count()) >= 1 && !(await page.getByTestId('analytics').textContent()).includes('%'));
-ok('Analytics : Léa vue 2 jours', (await page.getByTestId('people-count-pe-lea').textContent()).includes('2 j'));
+ok('Avec qui : Léa, 2 sorties et 1 nuit', (await page.getByTestId('people-count-pe-lea').textContent()).includes('2 sorties') && (await page.getByTestId('people-count-pe-lea').textContent()).includes('1 nuit'));
+await page.screenshot({ path: 'e2e/shots/iphone-stats-vie.png', fullPage: true });
 ok('Analytics : nouveau lieu créé une seule fois', (await page.locator('[data-testid^=place-count-]', { hasText: 'Perchoir' }).count()) === 1);
 ok('Analytics : dépenses du journal 18,50 €', (await page.getByTestId('spent-total').textContent()).includes('18,50'));
-ok('Analytics : rendez-vous et tâches de l’agenda visibles', (await page.getByTestId('agenda-stats').count()) === 1);
 await page.getByRole('button', { name: 'Bien-être', exact: true }).click();
 await page.waitForTimeout(300);
 ok('Analytics : humeur moyenne 4', (await page.getByTestId('mood-avg').textContent()).includes('4'));
@@ -305,7 +316,7 @@ await page.waitForTimeout(250);
 await page.waitForTimeout(300);
 await page.getByRole('button', { name: /Variables/ }).click();
 await page.waitForTimeout(300);
-ok('Budget : la dépense du journal apparaît une seule fois', (await page.locator('text=Apéro · Léa, Austin, Le Perchoir').count()) === 1);
+ok('Budget : la dépense du journal apparaît une seule fois', (await page.locator('text=Apéro bar · Léa, Austin, Le Perchoir').count()) === 1);
 
 // Persistance après fermeture
 await page.close();
