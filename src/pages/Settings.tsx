@@ -2,7 +2,9 @@ import { FORMS, formOf } from '../lib/lifeforms';
 import type { TrackerForm } from '../db/types';
 import { GROUP_LABEL, GROUP_ORDER } from '../lib/journal';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowDown, ArrowUp, Bell, Cloud, Download, Moon, Palette, Plus, RefreshCw, ShieldCheck, Sun, Trash2, Upload, User } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, Cloud, Download, Moon, Palette, Plus, RefreshCw, ShieldCheck, Sun, Sunrise, Trash2, Upload, User } from 'lucide-react';
+import { PrayerSheet, usePrayerSettings } from '../components/Prayers';
+import { todayISO } from '../lib/dates';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ConfirmButton, Field, Section, Segmented, Toggle, toast } from '../components/ui';
 import { create, db, getMeta, setMeta, setSetting, update } from '../db/db';
@@ -15,6 +17,20 @@ import { COLORS, ICON_NAMES, Icon } from '../lib/icons';
 import { DEFAULT_PREFS, getPrefs, notifSupported, setPrefs, show, type NotifPrefs } from '../lib/notify';
 import { syncNow, syncStore, stopSync } from '../lib/sync/engine';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
+
+function PrayerSettingsCard() {
+  const [open, setOpen] = useState(false);
+  const s = usePrayerSettings();
+  return (
+    <Card icon={<Sunrise size={18} />} title="Prières">
+      <Toggle checked={s.on} onChange={(v) => setSetting('prayer', { ...s, on: v })} label="Afficher les 5 prières sur Aujourd'hui" />
+      <button className="btn-soft w-full" onClick={() => setOpen(true)} data-testid="settings-prayer">
+        Horaires et réglages ({s.place}, {s.angle}°)
+      </button>
+      {open && <PrayerSheet today={todayISO()} onClose={() => setOpen(false)} />}
+    </Card>
+  );
+}
 
 function Card({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
@@ -66,6 +82,8 @@ export function SettingsPage() {
               ]}
             />
           </Card>
+
+          <PrayerSettingsCard />
 
           <ListManager table="categories" title="Catégories de tâches" />
           <ListManager table="collections" title="Collections de notes" />

@@ -1,0 +1,129 @@
+// Nouveautés du 29/11 : prières, films/séries/livres, liste de courses, random thoughts, journal allégé.
+import { chromium, devices } from 'playwright';
+const BASE = process.env.BASE || 'http://localhost:4173/';
+const results = [];
+const ok = (n, c, x = '') => { results.push(!!c); console.log(`${c ? '✅' : '❌'} ${n} ${x}`); };
+const errors = [];
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => errors.push(e.message));
+await page.clock.install({ time: new Date('2026-11-29T16:21:00+01:00') });
+const idb = (store) => page.evaluate((store) => new Promise((r) => { const q = indexedDB.open('life-planner'); q.onsuccess = () => { const t = q.result.transaction(store).objectStore(store).getAll(); t.onsuccess = () => r(t.result); }; }), store);
+const shot = (n) => page.screenshot({ path: `e2e/shots/carnet-${n}.png`, fullPage: true });
+
+// --- Prières ---
+await page.goto(BASE + '#/today');
+await page.waitForSelector('[data-testid=prayer-card]');
+await page.waitForTimeout(500);
+const txt = await page.getByTestId('prayer-card').innerText();
+ok('Prières : les 5 sur Aujourd’hui', ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].every((p) => txt.includes(p)), txt.replace(/\n/g, ' '));
+ok('Prières : horaires de Paris le 29/11 (12°)', txt.includes('07:04') && txt.includes('12:39') && txt.includes('14:38') && txt.includes('16:58') && txt.includes('18:13'));
+ok('Prières : la prochaine est Maghrib à 16:58 (il est 16:21)', (await page.getByTestId('prayer-next').innerText()).includes('Maghrib à 16:58'));
+await page.getByTestId('prayer-fajr').click();
+await page.getByTestId('prayer-dhuhr').click();
+await page.waitForTimeout(500);
+let log = (await idb('daylogs')).find((l) => l.date === '2026-11-29');
+ok('Prières : cocher Fajr et Dhuhr les note au journal', ['tr-fajr', 'tr-dhuhr'].every((id) => log?.items.some((i) => i.trackerId === id)));
+await page.getByTestId('prayer-dhuhr').click();
+await page.waitForTimeout(400);
+log = (await idb('daylogs')).find((l) => l.date === '2026-11-29');
+ok('Prières : re-toucher décoche', !log.items.some((i) => i.trackerId === 'tr-dhuhr') && log.items.some((i) => i.trackerId === 'tr-fajr'));
+await shot('today');
+await page.getByTestId('prayer-calendar').click();
+await page.waitForSelector('[data-testid=prayer-table]');
+ok('Horaires : calendrier du mois avec aujourd’hui en évidence', (await page.locator('[data-testid=prayer-table] tbody tr').count()) === 30 && (await page.getByTestId('prayer-today-row').innerText()).includes('07:04'));
+await page.getByTestId('prayer-settings').click();
+await page.getByTestId('adj-isha-plus').click();
+await page.getByTestId('adj-isha-plus').click();
+await page.waitForTimeout(400);
+ok('Horaires : ajuster Isha de +2 min', (await page.getByTestId('prayer-today-row').innerText()).includes('18:15'));
+await page.getByRole('button', { name: '18°' }).click();
+await page.waitForTimeout(400);
+ok('Horaires : passer à 18° avance Fajr', (await page.getByTestId('prayer-today-row').innerText()).includes('06:26'));
+await shot('prayer-sheet');
+await page.keyboard.press('Escape');
+
+// --- Journal allégé ---
+await page.goto(BASE + '#/journal');
+await page.waitForSelector('[data-testid=day-editor]');
+ok('Journal : les prières y sont aussi', await page.getByTestId('tracker-tr-fajr').count());
+// aujourd'hui n'a pas de détail : la section est pliée
+const hasScoreBefore = await page.getByTestId('score-7').count();
+const y = '2026-11-28';
+await page.getByRole('button', { name: 'Jour précédent' }).click();
+await page.waitForTimeout(300);
+ok('Journal : « Plus de détails » plié par défaut', hasScoreBefore === 0 || (await page.getByTestId('day-more').count()) === 1);
+await page.getByTestId('day-more').click();
+await page.getByTestId('score-7').click();
+await page.waitForTimeout(400);
+ok('Journal : « Plus de détails » ouvre note /10, HENDAYE, sommeil', (await page.getByTestId('feeling-hendaye').count()) === 1 && (await idb('daylogs')).find((l) => l.date === y)?.score === 7);
+await shot('journal');
+
+// --- Courses ---
+await page.goto(BASE + '#/notes/courses');
+await page.waitForSelector('[data-testid=groceries]');
+const names = (await idb('groceries')).map((g) => g.name);
+ok('Courses : liste préremplie', names.length > 60, `${names.length} articles`);
+ok('Courses : pas de porc, ni de conserves hors thon et haricots verts', !names.some((n) => /porc|jambon|lardon|bacon|saucisson|chorizo/i.test(n)) && names.filter((n) => /bo[iî]te|conserve/i.test(n)).sort().join('|') === 'Haricots verts en boîte|Thon en boîte');
+await page.getByTestId('grocery-gr-bananes').click();
+await page.getByTestId('grocery-gr-poulet').click();
+await page.getByTestId('grocery-new').fill('Bougies parfumées');
+await page.getByTestId('grocery-add').click();
+await page.waitForTimeout(400);
+ok('Courses : cocher envoie dans « À acheter »', (await page.getByTestId('grocery-row').count()) === 3);
+await page.getByTestId('grocery-row').first().click();
+await page.waitForTimeout(300);
+await page.getByTestId('groceries-finish').click();
+await page.waitForTimeout(400);
+ok('Courses : « Courses faites » retire ce qui est dans le panier', (await page.getByTestId('grocery-row').count()) === 2);
+await shot('courses');
+
+// --- Films & livres ---
+await page.goto(BASE + '#/notes/films');
+await page.waitForSelector('[data-testid=media]');
+await page.getByTestId('media-add').click();
+await page.getByTestId('media-title').fill('Dune');
+await page.getByRole('button', { name: 'Livre', exact: true }).click();
+await page.getByTestId('media-star-4').click();
+await page.getByTestId('media-summary').fill('Paul Atréides sur Arrakis.');
+await page.getByTestId('media-save').click();
+await page.waitForTimeout(400);
+let media = await idb('media');
+ok('Films & livres : ajout avec date de début automatique', media[0]?.title === 'Dune' && media[0].kind === 'livre' && media[0].startedAt === '2026-11-29' && media[0].rating === 4 && media[0].status === 'encours');
+await page.getByTestId('media-later').click();
+await page.waitForTimeout(300);
+await page.getByTestId('media-filter-afinir').click();
+ok('Films & livres : « À finir plus tard » le range à part', (await page.getByTestId('media-card').count()) === 1);
+await page.getByTestId('media-done').click();
+await page.waitForTimeout(300);
+media = await idb('media');
+ok('Films & livres : « Je l’ai fini » pose la date de fin', media[0].status === 'fini' && media[0].finishedAt === '2026-11-29');
+await page.getByTestId('media-filter-fini').click();
+await shot('films');
+
+// --- Random thoughts ---
+await page.goto(BASE + '#/notes/thoughts');
+await page.waitForSelector('[data-testid=thoughts]');
+await page.getByTestId('thought-input').fill('Et si je repeignais la chambre en vieux rose ?');
+await page.getByTestId('thought-save').click();
+await page.waitForTimeout(400);
+const th = await idb('thoughts');
+ok('Thoughts : enregistrée avec l’heure, sans rien saisir', th.length === 1 && (await page.getByTestId('thought-time').first().innerText()) === '16:21');
+ok('Thoughts : rangée sous « Aujourd’hui »', (await page.getByTestId('thoughts').innerText()).includes("Aujourd'hui"));
+await shot('thoughts');
+
+// --- Mise en page : rien ne dépasse sur un petit iPhone ---
+const small = await browser.newContext({ ...devices['iPhone SE'], locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+const p2 = await small.newPage();
+for (const h of ['#/notes', '#/notes/courses', '#/notes/films', '#/notes/thoughts', '#/today']) {
+  await p2.goto(BASE + h);
+  await p2.waitForTimeout(700);
+  const over = await p2.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  ok(`iPhone SE ${h} : pas de débordement`, over <= 0, String(over));
+}
+ok('Aucune erreur JavaScript', errors.length === 0, errors.join(' | '));
+await browser.close();
+const pass = results.filter(Boolean).length;
+console.log(`\n${pass}/${results.length} vérifications réussies`);
+process.exit(pass === results.length ? 0 : 1);

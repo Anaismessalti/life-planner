@@ -299,7 +299,7 @@ export function analyze(
     })
     .sort((a, b) => b.days - a.days || a.tracker.order - b.tracker.order);
 
-  const groups: TrackerGroup[] = ['sorties', 'amour', 'social', 'moi', 'cycle', 'sante', 'soin', 'maison', 'travail', 'etudes', 'autres'];
+  const groups: TrackerGroup[] = ['priere', 'sorties', 'amour', 'social', 'moi', 'cycle', 'sante', 'soin', 'maison', 'travail', 'etudes', 'autres'];
   const perGroup = Object.fromEntries(groups.map((g) => [g, c(gDays.get(g))])) as Record<TrackerGroup, Count>;
 
   const moodVals = inP.map((l) => l.mood).filter((m): m is number => typeof m === 'number' && m >= 1 && m <= 5);

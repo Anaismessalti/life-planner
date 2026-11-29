@@ -8,6 +8,9 @@ import type {
   DayPhoto,
   DayLog,
   Expense,
+  Grocery,
+  Media,
+  Thought,
   FixedExpense,
   Income,
   Note,
@@ -49,6 +52,9 @@ export class PlannerDB extends Dexie {
   daylogs!: Table<DayLog, string>;
   contacts!: Table<Contact, string>;
   photos!: Table<DayPhoto, string>;
+  media!: Table<Media, string>;
+  thoughts!: Table<Thought, string>;
+  groceries!: Table<Grocery, string>;
   /** Données propres à l'appareil, jamais synchronisées. */
   meta!: Table<MetaRecord, string>;
   /** File d'attente des enregistrements modifiés localement, à envoyer au serveur. */
@@ -81,6 +87,8 @@ export class PlannerDB extends Dexie {
     this.version(3).stores({ contacts: 'id, kind, order, updatedAt' });
     // v4 : la photo du jour (table à part, rien n'est modifié dans les tables existantes).
     this.version(4).stores({ photos: 'id, date, updatedAt' });
+    // v5 : films / séries / livres, pensées en vrac, liste de courses (nouvelles tables, rien d'existant n'est touché).
+    this.version(5).stores({ media: 'id, status, updatedAt', thoughts: 'id, createdAt, updatedAt', groceries: 'id, aisle, updatedAt' });
   }
 
   table_(name: TableName): Table<BaseRecord, string> {

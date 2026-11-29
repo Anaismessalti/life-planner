@@ -189,7 +189,7 @@ const kineLog = await page.evaluate(async () => {
   return (l?.items || []).filter((i) => i.fromEvent === 'tk-kine').map((i) => i.trackerId);
 });
 ok('Journal : le Kiné confirmé ajoute « Médecin » le 19 novembre', kineLog.includes('tr-medecin'), JSON.stringify(kineLog));
-ok('Priorités en couleur : étiquette « Absolument » sur la tâche', await page.locator('[data-testid=task-item]:has-text("Déclarer les impôts") [data-testid=prio-pill]:has-text("Absolument")').count());
+ok('Priorités en couleur : la tâche est rangée sous « Absolument » (sans étiquette répétée)', (await page.locator('[data-testid=agenda-prio-must] [data-testid=task-item]:has-text("Déclarer les impôts")').count()) === 1 && (await page.locator('[data-testid=agenda-prio-must] [data-testid=prio-pill]').count()) === 0);
 await page.locator('[data-testid=task-item]:has-text("Déclarer les impôts") [data-testid=move-btn]').click();
 await page.getByTestId('move-quick-Lundi prochain').click();
 await page.getByTestId('move-save').click();

@@ -9,6 +9,7 @@ import { ReviewCard, WeeklyReview, weekFocus } from '../components/WeeklyReview'
 import { reviewDue } from '../lib/weekly';
 import { DayAgenda, PaymentsList, TaskList, type DayCtx } from '../components/DayViews';
 import { FmjNudge, HabitsWeek } from '../components/TodayJournal';
+import { PrayerCard } from '../components/Prayers';
 import { TaskItem } from '../components/TaskItem';
 import { Ring, Section, toast } from '../components/ui';
 import type { DayLog, Task } from '../db/types';
@@ -143,6 +144,8 @@ export function TodayPage() {
       )}
 
       {showReview && <ReviewCard onOpen={() => setReviewing(true)} />}
+
+      <PrayerCard today={today} log={todayLog} />
 
       {evening && journal}
 

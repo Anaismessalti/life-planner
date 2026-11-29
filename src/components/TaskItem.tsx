@@ -16,6 +16,7 @@ export function TaskItem({
   day,
   compact,
   showDate,
+  inGroup,
 }: {
   t: TaskView;
   cat?: Category;
@@ -24,6 +25,8 @@ export function TaskItem({
   day?: string;
   compact?: boolean;
   showDate?: boolean;
+  /** Déjà rangée sous son en-tête de priorité : inutile de répéter l'étiquette. */
+  inGroup?: boolean;
 }) {
   const isEvent = t.kind === 'event';
   const [moving, setMoving] = useState(false);
@@ -110,7 +113,7 @@ export function TaskItem({
             )}
             {cat && <span style={{ color: cat.color }}>{cat.name}</span>}
             {t.outcome && <span className="font-medium text-plum" data-testid="outcome">{OUTCOME_LABEL[t.outcome]}</span>}
-            {!isEvent && !closedOther && !done && (
+            {!isEvent && !closedOther && !done && !inGroup && (
               <span className="prio-pill" data-testid="prio-pill">
                 <span className="prio-dot" />
                 {PRIORITY_SHORT[t.priority]}

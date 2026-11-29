@@ -7,9 +7,37 @@ import { fmt, toISO } from '../lib/dates';
 import { useCollections, useNotes } from '../lib/hooks';
 import { Icon } from '../lib/icons';
 import { PLATFORM_BG, PLATFORM_LABEL, compressImage, guessTitle, normalizeUrl, platformOf, safeHost } from '../lib/links';
-import { closeEditor, openEditor } from '../lib/ui-store';
+import { closeEditor, navigate, openEditor, useRoute } from '../lib/ui-store';
+import { Segmented } from '../components/ui';
+import { Groceries } from './notebook/Groceries';
+import { MediaShelf } from './notebook/MediaShelf';
+import { Thoughts } from './notebook/Thoughts';
 
+type NotesTab = 'notes' | 'courses' | 'films' | 'thoughts';
+const TABS: { value: NotesTab; label: string; title: string }[] = [
+  { value: 'notes', label: 'Notes', title: 'Notes et inspirations' },
+  { value: 'courses', label: 'Courses', title: 'Liste de courses' },
+  { value: 'films', label: 'Films & co', title: 'Films, séries, livres' },
+  { value: 'thoughts', label: 'Thoughts', title: 'Random thoughts' },
+];
+
+/** Mes notes perso : quatre onglets, un seul à la fois à l'écran. */
 export function NotesPage() {
+  const { param } = useRoute();
+  const tab: NotesTab = TABS.some((t) => t.value === param) ? (param as NotesTab) : 'notes';
+  return (
+    <div className="space-y-5">
+      <header className="anim-rise">
+        <p className="label">Mes notes perso</p>
+        <h1 className="h-title text-4xl" data-testid="notes-title">{TABS.find((t) => t.value === tab)!.title}</h1>
+      </header>
+      <Segmented value={tab} onChange={(v) => navigate('notes', v === 'notes' ? undefined : v)} options={TABS.map((t) => ({ value: t.value, label: t.label }))} className="w-full" />
+      {tab === 'courses' ? <Groceries /> : tab === 'films' ? <MediaShelf /> : tab === 'thoughts' ? <Thoughts /> : <NotesLibrary />}
+    </div>
+  );
+}
+
+function NotesLibrary() {
   const notes = useNotes();
   const cols = useCollections();
   const [q, setQ] = useState('');
@@ -47,11 +75,7 @@ export function NotesPage() {
 
   return (
     <div className="space-y-5">
-      <header className="anim-rise flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="label">Ma bibliothèque</p>
-          <h1 className="h-title text-4xl">Notes et inspirations</h1>
-        </div>
+      <div className="flex flex-wrap justify-end gap-2">
         <div className="flex gap-2">
           <button className="btn-soft" onClick={pasteLink}>
             <ClipboardPaste size={16} /> Coller un lien
@@ -60,7 +84,7 @@ export function NotesPage() {
             <Plus size={16} /> Note
           </button>
         </div>
-      </header>
+      </div>
 
       <div className="relative">
         <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-soft" />

@@ -17,7 +17,7 @@ export interface DayCtx {
   day?: string;
 }
 
-export function TaskList({ tasks, ctx, showDate, empty }: { tasks: TaskView[]; ctx: DayCtx; showDate?: boolean; empty?: string }) {
+export function TaskList({ tasks, ctx, showDate, empty, inGroup }: { tasks: TaskView[]; ctx: DayCtx; showDate?: boolean; empty?: string; inGroup?: boolean }) {
   if (!tasks.length) return empty ? <Empty icon={<Inbox size={20} />}>{empty}</Empty> : null;
   return (
     <div className="space-y-2">
@@ -30,6 +30,7 @@ export function TaskList({ tasks, ctx, showDate, empty }: { tasks: TaskView[]; c
           cat={t.categoryId ? ctx.cats.get(t.categoryId) : undefined}
           projectName={t.projectId ? ctx.projects.get(t.projectId)?.title : undefined}
           showDate={showDate}
+          inGroup={inGroup}
         />
       ))}
     </div>
@@ -176,7 +177,7 @@ export function DayAgenda({ tasks, ctx: base, empty, hideEvents, date }: { tasks
             return (
               <div key={p} className={`prio-${p} space-y-2`} data-testid={`agenda-prio-${p}`}>
                 <PrioHead p={p} count={list.length} />
-                <TaskList tasks={list} ctx={ctx} />
+                <TaskList tasks={list} ctx={ctx} inGroup />
               </div>
             );
           })}
@@ -232,7 +233,7 @@ export function PriorityBoard({ tasks, ctx }: { tasks: TaskView[]; ctx: DayCtx }
             <div className="mb-2">
               <PrioHead p={p} count={items.length} done={items.filter((t) => t.status === 'done').length} />
             </div>
-            <TaskList tasks={items} ctx={ctx} />
+            <TaskList tasks={items} ctx={ctx} inGroup />
           </div>
         );
       })}

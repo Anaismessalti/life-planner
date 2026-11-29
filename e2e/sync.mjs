@@ -86,6 +86,7 @@ ok('Suppression propagée au Mac', !(await B.page.locator('[data-testid=task-ite
 await A.page.goto(BASE + '#/journal');
 await A.page.waitForTimeout(400);
 const png = Buffer.from(await A.page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const g = c.getContext('2d'); for (let i = 0; i < 300; i++) { g.fillStyle = `hsl(${i * 23} 60% 50%)`; g.fillRect((i * 71) % 1600, (i * 43) % 1200, 120, 90); } return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+if (await A.page.getByTestId('day-more').count()) await A.page.getByTestId('day-more').click();
 await A.page.getByTestId('photo-input').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: png });
 await A.page.getByTestId('photo-preview').waitFor({ timeout: 8000 });
 await sync(A.page);
@@ -93,6 +94,23 @@ await sync(B.page);
 await B.page.goto(BASE + '#/journal');
 await B.page.waitForTimeout(600);
 ok('Photo du jour synchronisée sur le Mac', await B.page.getByTestId('photo-preview').count());
+
+// Nouveautés du 29/11 : une pensée et un article de courses passent d'un appareil à l'autre, sans doublon de liste
+await A.page.goto(BASE + '#/notes/thoughts');
+await A.page.getByTestId('thought-input').fill('Pensée écrite sur l’iPhone');
+await A.page.getByTestId('thought-save').click();
+await A.page.goto(BASE + '#/notes/courses');
+await A.page.getByTestId('grocery-gr-bananes').click();
+await A.page.waitForTimeout(300);
+await sync(A.page);
+await sync(B.page);
+await B.page.goto(BASE + '#/notes/thoughts');
+await B.page.waitForTimeout(500);
+ok('Random thought synchronisée sur le Mac', await B.page.locator('[data-testid=thought]:has-text("Pensée écrite sur l’iPhone")').count());
+await B.page.goto(BASE + '#/notes/courses');
+await B.page.waitForTimeout(500);
+const gro = await B.page.evaluate(() => new Promise((r) => { const q = indexedDB.open('life-planner'); q.onsuccess = () => { const t = q.result.transaction('groceries').objectStore('groceries').getAll(); t.onsuccess = () => r(t.result); }; }));
+ok('Courses : article coché sur l’iPhone, à acheter sur le Mac, liste sans doublon', gro.find((g) => g.id === 'gr-bananes')?.need === true && new Set(gro.map((g) => g.name)).size === gro.length, `${gro.length} articles`);
 
 // Isolation : un autre compte ne voit rien
 const C = await device('Intrus', devices['iPhone 13']);

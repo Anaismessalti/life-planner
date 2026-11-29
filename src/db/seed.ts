@@ -1,5 +1,5 @@
 import { db } from './db';
-import type { BaseRecord, BudgetCategory, Category, Collection, Contact, TableName, Tracker } from './types';
+import type { BaseRecord, BudgetCategory, Category, Collection, Contact, Grocery, TableName, Tracker } from './types';
 import { COLORS } from '../lib/icons';
 
 // Les données par défaut ont des horodatages à 1 : toute modification réelle (sur n'importe
@@ -122,6 +122,32 @@ export const MORE_TRACKERS: [string, string, string, string, Tracker['group']][]
   ['tr-biblio', 'Bibliothèque', 'library', '#C98A4B', 'etudes'],
 ];
 
+/** Les cinq prières, à cocher chaque jour (ajoutées le 29/11/2026). */
+export const PRAYER_TRACKERS: [string, string, string, string, Tracker['group']][] = [
+  ['tr-fajr', 'Fajr', 'sunrise', '#8E6BB0', 'priere'],
+  ['tr-dhuhr', 'Dhuhr', 'sun', '#C9A13B', 'priere'],
+  ['tr-asr', 'Asr', 'sun-dim', '#C98A4B', 'priere'],
+  ['tr-maghrib', 'Maghrib', 'sunset', '#D46A8C', 'priere'],
+  ['tr-isha', 'Isha', 'moon', '#81265D', 'priere'],
+];
+
+/**
+ * Liste de courses de départ : on mange de tout sauf du porc, et pas de conserves à part le thon
+ * et les haricots verts. Tout reste modifiable (ajouter, retirer).
+ */
+export const GROCERY_AISLES = ['Fruits et légumes', 'Viande, poisson, œufs', 'Crèmerie', 'Boulangerie', 'Épicerie', 'Surgelés', 'Boissons', 'Maison', 'Salle de bain', 'Autre'];
+export const DEFAULT_GROCERIES: [string, string[]][] = [
+  ['Fruits et légumes', ['Pommes', 'Bananes', 'Clémentines', 'Citrons', 'Fruits rouges', 'Avocats', 'Tomates', 'Concombre', 'Salade', 'Carottes', 'Courgettes', 'Poivrons', 'Brocolis', 'Épinards', 'Champignons', 'Oignons', 'Ail', 'Pommes de terre', 'Patates douces', 'Persil', 'Coriandre', 'Menthe']],
+  ['Viande, poisson, œufs', ['Poulet', 'Escalopes de dinde', 'Viande hachée de bœuf', 'Steaks de bœuf', 'Agneau', 'Merguez', 'Saumon', 'Cabillaud', 'Crevettes', 'Œufs']],
+  ['Crèmerie', ['Lait', 'Yaourts', 'Skyr', 'Beurre', 'Crème fraîche', 'Fromage râpé', 'Mozzarella', 'Feta', 'Fromage', 'Kiri']],
+  ['Boulangerie', ['Pain', 'Pain de mie', 'Wraps', 'Viennoiseries']],
+  ['Épicerie', ['Pâtes', 'Riz', 'Semoule', 'Quinoa', 'Lentilles', 'Pois chiches secs', 'Farine', 'Sucre', "Huile d'olive", 'Vinaigre', 'Épices', 'Bouillon de volaille', 'Coulis de tomate', 'Miel', 'Confiture', 'Pâte à tartiner', "Flocons d'avoine", 'Céréales', 'Biscuits', 'Chocolat', 'Fruits secs', 'Café', 'Thé', 'Thon en boîte', 'Haricots verts en boîte']],
+  ['Surgelés', ['Légumes surgelés', 'Poisson surgelé', 'Glace']],
+  ['Boissons', ['Eau', "Jus d'orange", 'Eau pétillante']],
+  ['Maison', ['Papier toilette', 'Essuie-tout', 'Liquide vaisselle', 'Pastilles lave-vaisselle', 'Lessive', 'Éponges', 'Sacs poubelle']],
+  ['Salle de bain', ['Gel douche', 'Shampoing', 'Dentifrice', 'Coton', 'Déodorant', 'Serviettes hygiéniques']],
+];
+
 export const DEFAULT_PEOPLE = [
   'Léa', 'Yasmine', 'Alice', 'Rym', 'Antho', 'Roro', 'Nono', 'Rayou', 'Adri', 'Juju', 'Nico', 'Tom', 'Lyna', 'Shiraz', 'Maman', 'Nicola', 'Austin',
 ];
@@ -158,6 +184,22 @@ export async function seedDefaults() {
       LIFE_TRACKERS.map(([id, name, icon, color, group], i) => seedRec<Tracker>({ id, name, icon, color, group, order: (group === 'sorties' ? 10 : 200) + i })),
     );
     await db.meta.put({ key: 'seededTrackers3', value: true });
+  }
+  if (!(await db.meta.get('seededPrayers'))) {
+    await putSeed(
+      'trackers',
+      PRAYER_TRACKERS.map(([id, name, icon, color, group], i) => seedRec<Tracker>({ id, name, icon, color, group, order: -10 + i })),
+    );
+    await db.meta.put({ key: 'seededPrayers', value: true });
+  }
+  if (!(await db.meta.get('seededGroceries'))) {
+    // Identifiants fixes : deux appareils qui préparent la liste ne créent pas de doublons.
+    let order = 0;
+    await putSeed(
+      'groceries',
+      DEFAULT_GROCERIES.flatMap(([aisle, names]) => names.map((name) => seedRec<Grocery>({ id: `gr-${slug(name)}`, name, aisle, need: false, order: order++ }))),
+    );
+    await db.meta.put({ key: 'seededGroceries', value: true });
   }
   if (!(await db.meta.get('seededPeople'))) {
     await putSeed(

@@ -21,6 +21,11 @@
       "extra": ""
     },
     {
+      "name": "Accueil : le Kiné du 19 attend sous « plus anciens sans réponse »",
+      "pass": true,
+      "extra": ""
+    },
+    {
       "name": "Accueil : « Ça s’est passé ? » propose le Kiné du 19",
       "pass": true,
       "extra": ""
@@ -46,7 +51,7 @@
       "extra": "[\"tr-medecin\"]"
     },
     {
-      "name": "Priorités en couleur : étiquette « Absolument » sur la tâche",
+      "name": "Priorités en couleur : la tâche est rangée sous « Absolument » (sans étiquette répétée)",
       "pass": true,
       "extra": ""
     },
@@ -281,7 +286,7 @@
       "extra": "+0px"
     },
     {
-      "name": "124 boutons touchés sans erreur",
+      "name": "140 boutons touchés sans erreur",
       "pass": true,
       "extra": ""
     },

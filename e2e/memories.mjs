@@ -23,6 +23,7 @@ const buffer = Buffer.from(big.split(',')[1], 'base64');
 // Il y a une semaine : moment fort, titre et photo
 await page.goto(BASE + '#/journal/2026-11-20');
 await page.waitForTimeout(600);
+if (await page.getByTestId('day-more').count()) await page.getByTestId('day-more').click();
 await page.getByTestId('day-highlight').fill('Fou rire avec Léa au Perchoir');
 await page.getByTestId('day-title-input').fill('Le jour du Perchoir');
 await page.getByTestId('photo-input').setInputFiles({ name: 'perchoir.png', mimeType: 'image/png', buffer });

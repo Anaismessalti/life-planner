@@ -197,8 +197,39 @@ export interface Note extends BaseRecord {
   favorite: boolean;
 }
 
+/** Un film, une série ou un livre : commencé, fini… ou à finir (pour ne plus traîner). */
+export interface Media extends BaseRecord {
+  kind: 'film' | 'serie' | 'livre';
+  title: string;
+  /** envie = à voir / à lire ; encours ; afinir = commencé puis laissé de côté ; fini ; abandon = assumé. */
+  status: 'envie' | 'encours' | 'afinir' | 'fini' | 'abandon';
+  startedAt?: ISODate;
+  finishedAt?: ISODate;
+  summary?: string;
+  /** Note de 1 à 5. */
+  rating?: number;
+  /** Où j'en suis : « saison 2 épisode 4 », « page 120 ». */
+  progress?: string;
+}
+
+/** Une pensée en vrac : la date et l'heure viennent de createdAt, posées automatiquement. */
+export interface Thought extends BaseRecord {
+  text: string;
+}
+
+/** Un article de la liste de courses : chacun est un enregistrement (cocher sur l'iPhone n'écrase rien sur l'iPad). */
+export interface Grocery extends BaseRecord {
+  name: string;
+  aisle: string;
+  /** À acheter. */
+  need: boolean;
+  /** Dans le panier (barré), le temps des courses. */
+  inCart?: boolean;
+  order: number;
+}
+
 export type TrackerForm = 'outing' | 'cafe' | 'work' | 'sport' | 'period' | 'pms' | 'rest' | 'travel' | 'spend' | 'simple' | 'social' | 'sleep' | 'health' | 'sick';
-export type TrackerGroup = 'sorties' | 'amour' | 'social' | 'moi' | 'cycle' | 'sante' | 'soin' | 'maison' | 'travail' | 'etudes' | 'autres';
+export type TrackerGroup = 'priere' | 'sorties' | 'amour' | 'social' | 'moi' | 'cycle' | 'sante' | 'soin' | 'maison' | 'travail' | 'etudes' | 'autres';
 
 /** Une activité ou un état à suivre au quotidien (sortie, verre, bureau, congé…). */
 export interface Tracker extends BaseRecord {
@@ -318,7 +349,10 @@ export type TableName =
   | 'trackers'
   | 'daylogs'
   | 'contacts'
-  | 'photos';
+  | 'photos'
+  | 'media'
+  | 'thoughts'
+  | 'groceries';
 
 export const SYNC_TABLES: TableName[] = [
   'tasks',
@@ -337,4 +371,7 @@ export const SYNC_TABLES: TableName[] = [
   'daylogs',
   'contacts',
   'photos',
+  'media',
+  'thoughts',
+  'groceries',
 ];

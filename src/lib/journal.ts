@@ -13,9 +13,10 @@ export const MOODS = [
 /** « a glowing day », « an okay week » : l'article anglais juste. */
 export const moodWord = (label: string, what: 'day' | 'week' | 'month') => `${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label} ${what}`;
 
-export const GROUP_ORDER: Tracker['group'][] = ['sorties', 'amour', 'social', 'moi', 'cycle', 'sante', 'soin', 'maison', 'travail', 'etudes', 'autres'];
+export const GROUP_ORDER: Tracker['group'][] = ['priere', 'sorties', 'amour', 'social', 'moi', 'cycle', 'sante', 'soin', 'maison', 'travail', 'etudes', 'autres'];
 
 export const GROUP_LABEL: Record<Tracker['group'], string> = {
+  priere: 'Prière',
   sorties: 'Sorties',
   amour: 'Love life',
   social: 'Famille et amis',
@@ -48,7 +49,7 @@ export function monthJournal(logs: DayLog[], trackers: Tracker[], month: ISOMont
   const live = trackers.filter((t) => !t.deleted);
   const byId = new Map(live.map((t) => [t.id, t]));
   const moods = inMonth.map((l) => l.mood).filter((m): m is number => typeof m === 'number');
-  const perGroup: Record<Tracker['group'], number> = { sorties: 0, amour: 0, social: 0, moi: 0, cycle: 0, sante: 0, soin: 0, maison: 0, travail: 0, etudes: 0, autres: 0 };
+  const perGroup: Record<Tracker['group'], number> = { priere: 0, sorties: 0, amour: 0, social: 0, moi: 0, cycle: 0, sante: 0, soin: 0, maison: 0, travail: 0, etudes: 0, autres: 0 };
   const cname = new Map(contacts.map((c) => [c.id, c.name]));
   const counts = new Map<string, { days: Set<string>; details: string[] }>();
   for (const l of inMonth) {

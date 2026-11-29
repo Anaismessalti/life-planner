@@ -18,6 +18,10 @@ const SCREENS = [
   ['budget-revenus', async (p) => (await p.goto(BASE + '#/budget'), p.getByRole('button', { name: 'Revenus', exact: true }).click())],
   ['budget-fixes', async (p) => (await p.goto(BASE + '#/budget'), p.getByRole('button', { name: 'Fixes', exact: true }).click())],
   ['notes', async (p) => p.goto(BASE + '#/notes')],
+  ['courses', async (p) => p.goto(BASE + '#/notes/courses')],
+  ['films', async (p) => p.goto(BASE + '#/notes/films')],
+  ['thoughts', async (p) => p.goto(BASE + '#/notes/thoughts')],
+  ['horaires-priere', async (p) => (await p.goto(BASE + '#/today'), await p.getByTestId('prayer-calendar').click(), p.getByTestId('prayer-settings').click())],
   ['journal', async (p) => p.goto(BASE + '#/journal')],
   ['journal-5min', async (p) => p.goto(BASE + '#/journal/fmj')],
   ['journal-stats', async (p) => p.goto(BASE + '#/journal/stats')],
@@ -27,7 +31,8 @@ const SCREENS = [
   ['deplacer', async (p) => (await p.goto(BASE + '#/today'), p.locator('[data-testid=move-btn]').first().click())],
   ['rituel-du-soir', async (p) => (await p.goto(BASE + '#/today'), p.getByTestId('evening-ritual-open').click())],
   ['rituel-souvenir', async (p) => (await p.goto(BASE + '#/today'), await p.getByTestId('evening-ritual-open').click(), p.getByTestId('ritual-next').click())],
-  ['essentiels', async (p) => (await p.goto(BASE + '#/today'), p.locator('[data-testid=essentials-pick], [data-testid=essentials-edit]').first().click())],
+  // À 21 h, sans essentiels choisis, la carte est masquée (règle du 28/11) : on la vérifie avant 15 h.
+  ['essentiels', async (p) => (await p.clock.setFixedTime(new Date('2026-11-26T09:00:00+01:00')), await p.goto(BASE + '#/today'), await p.reload(), await p.locator('[data-testid=essentials-pick], [data-testid=essentials-edit]').first().click(), await p.clock.setFixedTime(new Date('2026-11-26T21:00:00+01:00')))],
   ['sejour-editeur', async (p) => (await p.goto(BASE + '#/calendar'), await p.getByTestId('add-stay').click(), p.getByTestId('multi-day').getByRole('button', { name: '3 jours' }).click())],
   ['nouveau-revenu', async (p) => (await p.goto(BASE + '#/budget'), await p.getByRole('button', { name: 'Revenus', exact: true }).click(), p.locator('button.btn-primary:has-text("Revenu")').first().click())],
 ];
@@ -41,6 +46,8 @@ for (const [devName, dev] of SIZES) {
   await page.goto(BASE + '#/settings');
   await page.waitForSelector('text=Sauvegardes et export');
   await page.locator('input[type=file][accept*=json]').setInputFiles('e2e/qa-3mois.json');
+  // Restaurer demande confirmation depuis l'audit du 28/11.
+  await page.getByTestId('restore-go').click();
   await page.waitForTimeout(1500);
   await page.reload();
   await page.waitForTimeout(800);

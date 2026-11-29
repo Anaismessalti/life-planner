@@ -256,7 +256,7 @@ export function FeelingsPicker({ date, value }: { date: ISODate; value?: DayLog[
       >
         <span>
           <span className="block text-[15px] font-semibold tracking-[0.28em]">HENDAYE</span>
-          <span className={`block text-[11px] ${hend ? 'text-white/75' : 'text-soft'}`}>{hend ? `HENDAYE ${HEND_WORD[hend.level]}` : 'lendemain de soirée ? touche, retouche = plus fort'}</span>
+          <span className={`block text-[11px] ${hend ? 'text-white/75' : 'text-soft'}`}>{hend ? `HENDAYE ${HEND_WORD[hend.level]}` : 'lendemain de soirée'}</span>
         </span>
         {hend ? dots(hend.level) : null}
       </button>
@@ -301,7 +301,7 @@ export function FeelingsPicker({ date, value }: { date: ISODate; value?: DayLog[
           {FEELINGS.filter((f) => f.id !== 'hendaye' && zoneOf(f.id) === zone).map((f) => chip(f, `feeling-${f.id}`))}
         </div>
       ) : (
-        <p className="text-center text-xs text-soft">Touche la zone qui ressemble à ta journée, puis choisis tes mots.</p>
+        null
       )}
       {outside.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-2">
@@ -473,6 +473,7 @@ export function ScoreRow({ value, onChange, testid }: { value?: number; onChange
 // v2 : journal allégé, seules les sorties sont ouvertes au départ (une famille avec une activité notée reste visible).
 const OPEN_KEY = 'lp-journal-open-groups-v2';
 const DEFAULT_OPEN = ['sorties'];
+const MORE_KEY = 'lp-journal-more';
 
 function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: ISODate; setDate: (d: ISODate) => void; today: ISODate; log?: DayLog; trackers: Tracker[]; contacts: Contact[] }) {
   const [editing, setEditing] = useState<string | null>(null);
@@ -555,6 +556,29 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
       /* rien */
     }
   };
+  const photo = useLiveQuery(() => db.photos.get(date), [date]);
+  const hasMore = !!(log?.highlight || log?.title || log?.score || log?.feelings?.length || log?.sleep?.bed || log?.sleep?.wake || log?.sleep?.quality || (photo && !photo.deleted));
+  const [moreWanted, setMoreWanted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(MORE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const moreOpen = moreWanted || hasMore;
+  // Un détail déjà rempli garde la section ouverte, même si on l'efface en cours de route.
+  useEffect(() => {
+    if (hasMore) setMoreWanted(true);
+  }, [hasMore]);
+  const toggleMore = () => {
+    const v = !moreOpen;
+    setMoreWanted(v);
+    try {
+      localStorage.setItem(MORE_KEY, v ? '1' : '0');
+    } catch {
+      /* rien */
+    }
+  };
   const countIn = (list: Tracker[]) => list.filter((t) => items.some((i) => i.trackerId === t.id)).length;
   const groups = GROUP_ORDER.map((g) => ({ g, list: trackers.filter((t) => (t.group || 'autres') === g) })).filter((x) => x.list.length);
   const filled = items.filter((i) => trackers.some((t) => t.id === i.trackerId)).length;
@@ -587,26 +611,6 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
       <div className="space-y-2">
         <MoodPicker date={date} value={log?.mood} />
       </div>
-
-      <DayMemoryFields key={`mem-${date}`} date={date} log={log} />
-
-      <div className="space-y-2">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="label">Ma journée sur 10</div>
-          {log?.score ? <div className="font-serif text-lg font-semibold text-plum" data-testid="day-score">{log.score}/10</div> : null}
-        </div>
-        <ScoreRow value={log?.score} onChange={(v) => saveLog(date, { score: v })} testid="score" />
-      </div>
-
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-          <div className="label">Mes états du jour</div>
-          <div className="text-[11px] text-soft">plusieurs possibles · retoucher = plus fort</div>
-        </div>
-        <FeelingsPicker date={date} value={log?.feelings} />
-      </div>
-
-      <SleepCard date={date} value={log?.sleep} />
 
       {groups.map(({ g, list }) => (
         <div key={g} className="space-y-2">
@@ -681,7 +685,45 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
           data-testid="day-text"
         />
       </div>
-      <p className="text-center text-xs text-soft">Enregistré automatiquement · tu peux compléter n'importe quel jour passé · activités modifiables dans Paramètres</p>
+      {/* Le reste, plié : on garde l'écran léger, et tout s'ouvre d'un geste (resté ouvert si on l'a ouvert). */}
+      {!hasMore && (
+      <div className="border-t border-line/60 pt-3">
+        <button className="flex w-full items-center justify-between gap-2 text-left" onClick={toggleMore} aria-expanded={moreOpen} data-testid="day-more">
+          <span className="min-w-0">
+            <span className="label">Plus de détails</span>
+            {!moreOpen && (
+              <span className="block truncate text-xs text-soft" data-testid="day-more-summary">
+                Moment fort, photo, note /10, HENDAYE, sommeil
+              </span>
+            )}
+          </span>
+          <ChevronDown size={15} className={`shrink-0 text-soft transition ${moreOpen ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      )}
+      {moreOpen && (
+        <>
+          <DayMemoryFields key={`mem-${date}`} date={date} log={log} />
+
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="label">Ma journée sur 10</div>
+              {log?.score ? <div className="font-serif text-lg font-semibold text-plum" data-testid="day-score">{log.score}/10</div> : null}
+            </div>
+            <ScoreRow value={log?.score} onChange={(v) => saveLog(date, { score: v })} testid="score" />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <div className="label">Mes états du jour</div>
+            </div>
+            <FeelingsPicker date={date} value={log?.feelings} />
+          </div>
+
+          <SleepCard date={date} value={log?.sleep} />
+
+        </>
+      )}
     </div>
   );
 }
