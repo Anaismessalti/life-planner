@@ -67,7 +67,7 @@ const targets = [
   ['ipad', { ...devices['iPad (gen 7)'] }],
   ['mac', { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }],
 ];
-const pages = ['today', 'calendar', 'calendar/upcoming', 'journal', 'notes/courses', 'budget', 'notes/films', 'journal/stats'];
+const pages = ['today', 'calendar', 'calendar/upcoming', 'journal', 'notes/courses', 'budget', 'notes/films', 'journal/stats', 'journal/read'];
 const errors = [];
 for (const [name, dev] of targets) {
   for (const dark of [false, true]) {

@@ -54,8 +54,14 @@ await page.goto(BASE + '#/journal/read');
 await page.waitForTimeout(800);
 await page.screenshot({ path: 'e2e/shots/iphone-relire.png' });
 ok('Onglet « Relire »', await page.getByTestId('journal-read').isVisible());
+ok('Relire : plus de bouton Paramètres inutile, mais « Un souvenir au hasard »', (await page.locator('main button[aria-label="Paramètres"]:visible').count()) === 0 && (await page.getByTestId('read-surprise').count()) === 1);
+await page.getByTestId('read-surprise').click();
+await page.waitForTimeout(400);
+ok('Un souvenir au hasard : une journée écrite s’affiche en haut', (await page.getByTestId('read-surprise-card').getByTestId('read-day').count()) === 1);
+await page.getByRole('button', { name: 'Fermer le souvenir' }).click();
+
 const days = page.getByTestId('read-day');
-ok('Les journées écrites apparaissent, la plus récente en premier', (await days.count()) >= 2 && (await days.first().textContent()).includes('28 novembre'));
+ok('Les journées écrites apparaissent, la plus récente en premier', (await page.getByTestId('read-surprise-card').count()) === 0 && (await days.count()) >= 2 && (await days.first().textContent()).includes('28 novembre'), `${await days.count()} | ${(await days.first().textContent()).slice(0, 80)} | surprise ${await page.getByTestId('read-surprise-card').count()}`);
 const d27 = days.filter({ hasText: '27 novembre' });
 ok('Le commentaire de l’apéro est relu en entier, avec Léa', (await d27.getByTestId('read-comments').textContent()).includes('À refaire très vite'));
 ok('Le texte du jour est gardé même en changeant d’app aussitôt', (await d27.textContent()).includes('Un long message de maman'));

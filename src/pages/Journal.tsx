@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, MapPin, Plus, Settings as Cog, Trash2, User } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Dices, MapPin, Plus, Settings as Cog, Trash2, User } from 'lucide-react';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { GrowText, SavedText, Section, Segmented, toast } from '../components/ui';
 import { JournalRead } from './JournalRead';
@@ -356,6 +356,7 @@ export function JournalPage() {
   const today = useToday();
   const { param } = useRoute();
   const [tab, setTab] = useState<'day' | 'fmj' | 'read' | 'stats'>(param === 'stats' ? 'stats' : param === 'fmj' ? 'fmj' : param === 'read' ? 'read' : 'day');
+  const [surprise, setSurprise] = useState(0);
   const [date, setDate] = useState<ISODate>(isISODate(param) && param! <= today ? param! : today);
   const trackers = useTrackers();
   const contacts = useContacts();
@@ -381,9 +382,15 @@ export function JournalPage() {
           <p className="label">Mon journal</p>
           <h1 className="h-title text-4xl">{tab === 'day' ? 'Mes journées' : tab === 'fmj' ? 'Five Minute Journal' : tab === 'read' ? 'Relire' : 'Mes stats'}</h1>
         </div>
-        <button className="icon-btn md:hidden" onClick={() => navigate('settings')} aria-label="Paramètres">
-          <Cog size={20} />
-        </button>
+        {tab === 'read' ? (
+          <button className="icon-btn bg-blush text-plum" onClick={() => setSurprise((n) => n + 1)} aria-label="Un souvenir au hasard" title="Un souvenir au hasard" data-testid="read-surprise">
+            <Dices size={20} />
+          </button>
+        ) : (
+          <button className="icon-btn md:hidden" onClick={() => navigate('settings')} aria-label="Paramètres">
+            <Cog size={20} />
+          </button>
+        )}
       </header>
       <Segmented
         value={tab}
@@ -397,7 +404,7 @@ export function JournalPage() {
       />
 
       {tab === 'read' ? (
-        <JournalRead logs={logs} trackers={trackers} contacts={contacts} />
+        <JournalRead logs={logs} trackers={trackers} contacts={contacts} surprise={surprise} onCloseSurprise={() => setSurprise(0)} />
       ) : tab === 'fmj' ? (
         <FmjView date={date} setDate={setDate} today={today} logs={logs} />
       ) : tab === 'day' ? (

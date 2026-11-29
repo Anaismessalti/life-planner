@@ -20,6 +20,9 @@ export interface ReadDay {
   amazing: string[];
   better?: string;
   win?: string;
+  /** Toutes les activités du jour (pour les pastilles colorées), et le lendemain de soirée. */
+  acts: { name: string; color: string }[];
+  hendaye: boolean;
   /** Texte de recherche, sans accents ni majuscules. */
   hay: string;
 }
@@ -53,6 +56,11 @@ export function readDay(l: DayLog, tracker: (id: string) => { name: string; colo
     amazing: clean(l.fmj?.amazing),
     better: l.fmj?.better?.trim() || undefined,
     win: l.review?.win?.trim() || undefined,
+    acts: l.items
+      .map((i) => tracker(i.trackerId))
+      .filter((t): t is { name: string; color: string } => !!t)
+      .map((t) => ({ name: t.name, color: t.color })),
+    hendaye: !!l.feelings?.some((f) => f.id === 'hendaye'),
   };
   const words = [d.title, d.highlight, d.text, d.better, d.win, ...d.grateful, ...d.amazing, ...comments.flatMap((c) => [c.name, c.detail, ...c.with])];
   return { ...d, hay: fold(words.filter(Boolean).join(' \n ')) };
@@ -64,14 +72,14 @@ export const hasWords = (d: ReadDay) => !!(d.title || d.highlight || d.text || d
 /** Les journées à relire, de la plus récente à la plus ancienne ; chaque mot cherché doit s'y trouver. */
 export function rereadDays(days: ReadDay[], query = '', only?: (d: ReadDay) => boolean): ReadDay[] {
   const terms = fold(query).split(/\s+/).filter(Boolean);
-  return days
-    .filter((d) => hasWords(d) && (!only || only(d)) && terms.every((t) => d.hay.includes(t)))
-    .sort((a, b) => b.date.localeCompare(a.date));
+  return days.filter((d) => hasWords(d) && (!only || only(d)) && terms.every((t) => d.hay.includes(t))).sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /** Découpe un texte pour surligner les mots cherchés (sans tenir compte des accents). */
 export function splitMatches(text: string, query: string): { s: string; hit: boolean }[] {
-  const terms = fold(query).split(/\s+/).filter((t) => t.length >= 2);
+  const terms = fold(query)
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
   if (!terms.length) return [{ s: text, hit: false }];
   const f = fold(text);
   // fold() garde la longueur pour les lettres accentuées courantes (é → e) : les positions correspondent.
