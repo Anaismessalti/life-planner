@@ -10,6 +10,7 @@ import { eur, parseAmount } from '../lib/finance';
 import { useToday } from '../lib/hooks';
 import { COLORS, Icon } from '../lib/icons';
 import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, MOODS } from '../lib/journal';
+import { WatchPicker } from '../components/WatchPicker';
 import { DAY_TYPES, DAY_TYPE_LABEL, OUTING_FAMILIES, SLEPT_LABEL, WHERE_LABEL, dayType, familyOf, isOuting, isWeekend, vibeOf, whereOf, type SleptAt, type Where } from '../lib/lifemap';
 import { FEELINGS, FEELING_BY_ID, FEELING_ZONES, FORMS, formOf, setJournalExpense, zoneOf, type FeelingZone } from '../lib/lifeforms';
 import { FiveMinuteCard, SleepCard } from './JournalWell';
@@ -485,6 +486,7 @@ function FmjView({ date, setDate, today, logs }: { date: ISODate; setDate: (d: I
 function itemSummary(it: DayItem, t: Tracker, names: Map<string, string>, amount?: number, withDetail = true) {
   const spec = FORMS[formOf(t)];
   const bits: string[] = [];
+  if (it.media) bits.push(it.media.title);
   if (isOuting(t)) {
     bits.push(vibeOf(it, t) === 'soiree' ? 'soirée' : 'chill');
     const w = it.where;
@@ -1143,6 +1145,7 @@ function ItemPanel({
 
   return (
     <div className="anim-rise space-y-3 rounded-2xl bg-blush/50 p-3" data-testid="item-panel">
+      {(formOf(tracker) === 'watch' || tracker.id === 'tr-cinema') && <WatchPicker date={date} item={item} filmOnly={tracker.id === 'tr-cinema'} onChange={onChange} />}
       {isOuting(tracker) && (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">

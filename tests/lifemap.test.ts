@@ -74,3 +74,20 @@ describe('Migration douce', () => {
     expect(suggestFromEvent(ev('Apéro au Perchoir') as any, ts, [])?.tracker.id).toBe('tr-verre');
   });
 });
+
+describe('Film / série du journal → Films & livres', async () => {
+  const { planWatch } = await import('../src/lib/watch');
+  const M = (id: string, title: string, kind: 'film' | 'serie', status: any, extra = {}) => ({ id, title, kind, status, createdAt: 1, updatedAt: 1, ...extra });
+  it('nouveau titre : un film vu est fini, une série est en cours, datés du jour', () => {
+    expect(planWatch([], 'dune', 'film', '2026-11-29').create).toEqual({ kind: 'film', title: 'Dune', status: 'fini', startedAt: '2026-11-29', finishedAt: '2026-11-29' });
+    expect(planWatch([], 'The Bear', 'serie', '2026-11-29').create).toMatchObject({ status: 'encours', startedAt: '2026-11-29' });
+  });
+  it('titre déjà dans la liste : relié sans doublon (accents, majuscules), dates jamais écrasées', () => {
+    const all = [M('a', 'Amélie', 'film', 'envie'), M('b', 'The Bear', 'serie', 'encours', { startedAt: '2026-10-01' }), M('c', 'Dune', 'film', 'fini', { startedAt: '2026-01-01', finishedAt: '2026-01-01' })];
+    expect(planWatch(all as any, 'amelie', 'film', '2026-11-29')).toEqual({ id: 'a', patch: { status: 'fini', startedAt: '2026-11-29', finishedAt: '2026-11-29' } });
+    expect(planWatch(all as any, 'the bear', 'serie', '2026-11-29')).toEqual({ id: 'b', patch: undefined });
+    expect(planWatch(all as any, 'DUNE', 'film', '2026-11-29')).toEqual({ id: 'c', patch: undefined });
+    // Même titre mais autre type : un nouveau titre.
+    expect(planWatch(all as any, 'Dune', 'serie', '2026-11-29').create).toBeTruthy();
+  });
+});

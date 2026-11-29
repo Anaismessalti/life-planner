@@ -72,6 +72,7 @@ export const FORMS: Record<TrackerForm, FormSpec> = {
     comment: 'Commentaire',
   },
   simple: { label: 'Simple (commentaire)', comment: 'Commentaire (facultatif)' },
+  watch: { label: 'Film ou série (titre, relié à Films & livres)', people: true, alone: true, comment: 'Ce que tu en as pensé…' },
 };
 
 /** Formulaire par défaut des activités livrées avec l'application. */
@@ -82,6 +83,7 @@ const DEFAULT_FORM: Record<string, TrackerForm> = {
   'tr-diner': 'outing',
   'tr-soiree': 'outing',
   'tr-cinema': 'outing',
+  'tr-ecran': 'watch',
   'tr-derive': 'simple',
   'tr-alcool': 'simple',
   'tr-sport': 'sport',

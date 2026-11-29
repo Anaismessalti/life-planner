@@ -112,6 +112,43 @@ ok('Films & livres : « Je l’ai fini » pose la date de fin', media[0].status 
 await page.getByTestId('media-filter-fini').click();
 await shot('films');
 
+// Film / série depuis le journal : le titre rejoint Films & livres
+await page.goto(BASE + '#/journal');
+await page.waitForSelector('[data-testid=day-editor]');
+await page.getByTestId('group-moi').click();
+await page.getByTestId('tracker-tr-ecran').click();
+await page.getByRole('button', { name: 'Série', exact: true }).click();
+await page.getByTestId('watch-title').fill('the bear');
+await page.getByTestId('watch-add').click();
+await page.waitForTimeout(500);
+media = await idb('media');
+ok('Journal : « Film / série » ajoute la série à la liste, en cours, datée du jour', media.some((m) => m.title === 'The bear' && m.kind === 'serie' && m.status === 'encours' && m.startedAt === '2026-11-29'));
+let jl = (await idb('daylogs')).find((l) => l.date === '2026-11-29');
+ok('Journal : l’activité garde le titre vu', jl.items.some((i) => i.trackerId === 'tr-ecran' && i.media?.title === 'The bear'));
+await page.getByTestId('watch-progress').fill('Saison 2, épisode 4');
+await page.getByTestId('watch-progress').blur();
+await page.waitForTimeout(400);
+ok('Journal : « où j’en suis » enregistré dans la liste', (await idb('media')).find((m) => m.title === 'The bear')?.progress === 'Saison 2, épisode 4');
+await shot('journal-serie');
+await page.getByTestId('watch-complete').click();
+await page.waitForSelector('[data-testid=media]');
+ok('« Noter, résumer » ouvre Films & livres', (await page.locator('[data-testid=media-card]', { hasText: 'The bear' }).count()) === 1);
+// Un film déjà dans la liste : relié, pas de doublon
+await page.goto(BASE + '#/journal');
+await page.waitForSelector('[data-testid=day-editor]');
+await page.getByRole('button', { name: 'Jour précédent' }).click();
+await page.waitForTimeout(300);
+if (!(await page.getByTestId('tracker-tr-ecran').isVisible())) await page.getByTestId('group-moi').click();
+await page.getByTestId('tracker-tr-ecran').click();
+await page.getByRole('button', { name: 'Série', exact: true }).click();
+const before = (await idb('media')).length;
+await page.getByTestId('watch-title').fill('bear');
+ok('La série en cours est proposée en tapant', (await page.locator('[data-testid^=watch-sugg-]', { hasText: 'The bear' }).count()) === 1);
+await page.getByTestId('watch-title').fill('THE BEAR');
+await page.getByTestId('watch-add').click();
+await page.waitForTimeout(400);
+ok('Un titre déjà dans la liste est relié sans doublon', (await idb('media')).length === before);
+
 // --- Random thoughts ---
 await page.goto(BASE + '#/notes/thoughts');
 await page.waitForSelector('[data-testid=thoughts]');

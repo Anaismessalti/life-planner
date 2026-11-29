@@ -56,13 +56,13 @@ export function readDay(l: DayLog, tracker: (id: string) => { name: string; colo
     amazing: clean(l.fmj?.amazing),
     better: l.fmj?.better?.trim() || undefined,
     win: l.review?.win?.trim() || undefined,
-    acts: l.items
-      .map((i) => tracker(i.trackerId))
-      .filter((t): t is { name: string; color: string } => !!t)
-      .map((t) => ({ name: t.name, color: t.color })),
+    acts: l.items.flatMap((i) => {
+      const t = tracker(i.trackerId);
+      return t ? [{ name: i.media ? `${t.name} · ${i.media.title}` : t.name, color: t.color }] : [];
+    }),
     hendaye: !!l.feelings?.some((f) => f.id === 'hendaye'),
   };
-  const words = [d.title, d.highlight, d.text, d.better, d.win, ...d.grateful, ...d.amazing, ...comments.flatMap((c) => [c.name, c.detail, ...c.with])];
+  const words = [...l.items.map((i) => i.media?.title), d.title, d.highlight, d.text, d.better, d.win, ...d.grateful, ...d.amazing, ...comments.flatMap((c) => [c.name, c.detail, ...c.with])];
   return { ...d, hay: fold(words.filter(Boolean).join(' \n ')) };
 }
 

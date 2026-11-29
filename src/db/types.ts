@@ -228,7 +228,7 @@ export interface Grocery extends BaseRecord {
   order: number;
 }
 
-export type TrackerForm = 'outing' | 'cafe' | 'work' | 'sport' | 'period' | 'pms' | 'rest' | 'travel' | 'spend' | 'simple' | 'social' | 'sleep' | 'health' | 'sick';
+export type TrackerForm = 'outing' | 'cafe' | 'work' | 'sport' | 'period' | 'pms' | 'rest' | 'travel' | 'spend' | 'simple' | 'social' | 'sleep' | 'health' | 'sick' | 'watch';
 export type TrackerGroup = 'priere' | 'journee' | 'sorties' | 'amour' | 'social' | 'moi' | 'cycle' | 'sante' | 'soin' | 'maison' | 'travail' | 'etudes' | 'autres';
 
 /** Une activité ou un état à suivre au quotidien (sortie, verre, bureau, congé…). */
@@ -273,6 +273,8 @@ export interface DayItem {
   rating?: number;
   /** Ajouté automatiquement depuis ce rendez-vous de l'agenda (retiré s'il est annulé). */
   fromEvent?: string;
+  /** Film ou série vu ce jour-là, relié à la liste Films & livres. */
+  media?: { id: string; title: string; kind: 'film' | 'serie' };
   /** Sortie : ambiance chill ou vraie soirée (sinon, celle du type). */
   vibe?: 'chill' | 'soiree';
   /** Sortie : chez moi, chez quelqu'un ou dehors. */

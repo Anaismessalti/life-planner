@@ -171,6 +171,9 @@ export const NEW_TRACKERS: [string, string, string, string, Tracker['group']][] 
   ['tr-spa', 'Spa / hammam', 'bath', '#C7A0C9', 'sorties'],
 ];
 
+/** Ajoutées ensuite (29/11 au soir). */
+export const NEW_TRACKERS_2: [string, string, string, string, Tracker['group']][] = [['tr-ecran', 'Film / série', 'tv', '#5B6FB5', 'moi']];
+
 /** Range les activités existantes dans la nouvelle organisation (une seule fois, sans écraser un nom choisi). */
 export async function migrateLifeMap() {
   if (await db.meta.get('mig-lifemap-v1')) return;
