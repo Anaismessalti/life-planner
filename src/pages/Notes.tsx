@@ -8,30 +8,58 @@ import { useCollections, useNotes } from '../lib/hooks';
 import { Icon } from '../lib/icons';
 import { PLATFORM_BG, PLATFORM_LABEL, compressImage, guessTitle, normalizeUrl, platformOf, safeHost } from '../lib/links';
 import { closeEditor, navigate, openEditor, useRoute } from '../lib/ui-store';
-import { Segmented } from '../components/ui';
 import { Groceries } from './notebook/Groceries';
 import { MediaShelf } from './notebook/MediaShelf';
 import { Thoughts } from './notebook/Thoughts';
 
 type NotesTab = 'notes' | 'courses' | 'films' | 'thoughts';
-const TABS: { value: NotesTab; label: string; title: string }[] = [
-  { value: 'notes', label: 'Notes', title: 'Notes et inspirations' },
-  { value: 'courses', label: 'Courses', title: 'Liste de courses' },
-  { value: 'films', label: 'Films & co', title: 'Films, séries, livres' },
-  { value: 'thoughts', label: 'Thoughts', title: 'Random thoughts' },
+/** Le Carnet : tout ce qu'on garde sous la main. Le budget en fait partie (route à part, même barre d'onglets). */
+export const CARNET: {
+  id: 'courses' | 'budget' | 'notes' | 'films' | 'thoughts';
+  label: string;
+  title: string;
+}[] = [
+  { id: 'courses', label: 'Courses', title: 'Liste de courses' },
+  { id: 'budget', label: 'Budget', title: 'Budget' },
+  { id: 'notes', label: 'Notes', title: 'Notes et inspirations' },
+  { id: 'films', label: 'Films & livres', title: 'Films, séries, livres' },
+  { id: 'thoughts', label: 'Pensées', title: 'Random thoughts' },
 ];
 
-/** Mes notes perso : quatre onglets, un seul à la fois à l'écran. */
+/** Onglets du Carnet, en pastilles qui défilent (cinq onglets ne tiennent pas en segments sur un petit iPhone). */
+export function CarnetTabs({ active }: { active: (typeof CARNET)[number]['id'] }) {
+  return (
+    <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" aria-label="Carnet" data-testid="carnet-tabs">
+      {CARNET.map((t) => (
+        <button
+          key={t.id}
+          className={`chip shrink-0 ${active === t.id ? 'chip-on' : ''}`}
+          aria-current={active === t.id ? 'page' : undefined}
+          onClick={() => (t.id === 'budget' ? navigate('budget') : navigate('notes', t.id))}
+          data-testid={`carnet-${t.id}`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** Le Carnet : un onglet à la fois à l'écran. */
 export function NotesPage() {
   const { param } = useRoute();
-  const tab: NotesTab = TABS.some((t) => t.value === param) ? (param as NotesTab) : 'notes';
+  const tab: NotesTab = param === 'notes' || param === 'films' || param === 'thoughts' || param === 'courses' ? param : param ? 'notes' : 'courses';
   return (
     <div className="space-y-5">
-      <header className="anim-rise">
-        <p className="label">Mes notes perso</p>
-        <h1 className="h-title text-4xl" data-testid="notes-title">{TABS.find((t) => t.value === tab)!.title}</h1>
+      <header className="anim-rise space-y-3">
+        <div>
+          <p className="label">Mon carnet</p>
+          <h1 className="h-title text-4xl" data-testid="notes-title">
+            {CARNET.find((t) => t.id === tab)!.title}
+          </h1>
+        </div>
+        <CarnetTabs active={tab} />
       </header>
-      <Segmented value={tab} onChange={(v) => navigate('notes', v === 'notes' ? undefined : v)} options={TABS.map((t) => ({ value: t.value, label: t.label }))} className="w-full" />
       {tab === 'courses' ? <Groceries /> : tab === 'films' ? <MediaShelf /> : tab === 'thoughts' ? <Thoughts /> : <NotesLibrary />}
     </div>
   );
@@ -66,7 +94,13 @@ function NotesLibrary() {
       const txt = await navigator.clipboard.readText();
       const url = normalizeUrl(txt);
       if (!url) return toast('Aucun lien dans le presse-papiers');
-      await create<Note>('notes', { title: guessTitle(url), url, tags: [], favorite: false, collectionId: col.startsWith('col-') || colMap.has(col) ? col : undefined } as any);
+      await create<Note>('notes', {
+        title: guessTitle(url),
+        url,
+        tags: [],
+        favorite: false,
+        collectionId: col.startsWith('col-') || colMap.has(col) ? col : undefined,
+      } as any);
       toast('Lien enregistré');
     } catch {
       openEditor({ type: 'note', link: true });
@@ -92,12 +126,7 @@ function NotesLibrary() {
       </div>
 
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {[
-          { id: 'all', name: 'Tout', icon: 'sparkles' },
-          { id: 'fav', name: 'Favoris', icon: 'heart' },
-          { id: 'links', name: 'Liens', icon: 'tag' },
-          ...cols,
-        ].map((c) => (
+        {[{ id: 'all', name: 'Tout', icon: 'sparkles' }, { id: 'fav', name: 'Favoris', icon: 'heart' }, { id: 'links', name: 'Liens', icon: 'tag' }, ...cols].map((c) => (
           <button key={c.id} className={`chip shrink-0 ${col === c.id ? 'chip-on' : ''}`} onClick={() => setCol(c.id)}>
             <Icon name={c.icon} size={14} /> {c.name}
           </button>
@@ -106,7 +135,7 @@ function NotesLibrary() {
       {allTags.length > 0 && (
         <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
           {allTags.map((t) => (
-            <button key={t} className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${tag === t ? 'bg-plum text-white' : 'bg-blush text-plum'}`} onClick={() => setTag(tag === t ? null : t)}>
+            <button key={t} className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${tag === t ? 'bg-plum text-onaccent' : 'bg-blush text-plum'}`} onClick={() => setTag(tag === t ? null : t)}>
               #{t}
             </button>
           ))}
@@ -114,9 +143,7 @@ function NotesLibrary() {
       )}
 
       {!filtered.length && (
-        <Empty icon={<StickyNote size={22} />}>
-          {notes.length ? 'Aucun résultat.' : 'Recettes, restaurants, idées déco, liens TikTok ou Instagram : tout ici, joliment rangé.'}
-        </Empty>
+        <Empty icon={<StickyNote size={22} />}>{notes.length ? 'Aucun résultat.' : 'Recettes, restaurants, idées déco, liens TikTok ou Instagram : tout ici, joliment rangé.'}</Empty>
       )}
       <div className="masonry">
         {filtered.map((n) => (
@@ -192,7 +219,15 @@ export function NoteEditor({ id, link }: { id?: string; link?: boolean }) {
       .split(/[,#]/)
       .map((t) => t.trim().toLowerCase())
       .filter(Boolean);
-    const rec = { title, text: f.text || undefined, url, image: f.image, collectionId: f.collectionId, tags: [...new Set(tags)], favorite: !!f.favorite };
+    const rec = {
+      title,
+      text: f.text || undefined,
+      url,
+      image: f.image,
+      collectionId: f.collectionId,
+      tags: [...new Set(tags)],
+      favorite: !!f.favorite,
+    };
     if (existing) await update<Note>('notes', existing.id, rec);
     else await create<Note>('notes', rec as any);
     closeEditor();
@@ -257,12 +292,29 @@ export function NoteEditor({ id, link }: { id?: string; link?: boolean }) {
             </div>
           </Field>
         )}
-        <input className="input text-lg" placeholder="Titre" value={f.title || ''} onChange={(e) => setF({ title: e.target.value })} autoFocus={!existing && !showLink} data-testid="note-title" aria-label="Titre" />
+        <input
+          className="input text-lg"
+          placeholder="Titre"
+          value={f.title || ''}
+          onChange={(e) => setF({ title: e.target.value })}
+          autoFocus={!existing && !showLink}
+          data-testid="note-title"
+          aria-label="Titre"
+        />
         <GrowText rows={6} placeholder="Écris librement… (ingrédients, adresse, idées)" value={f.text || ''} onChange={(e) => setF({ text: e.target.value })} aria-label="Texte" />
         <Field label="Collection" group>
           <div className="flex flex-wrap gap-2">
             {cols.map((c) => (
-              <button type="button" key={c.id} className={`chip ${f.collectionId === c.id ? 'chip-on' : ''}`} onClick={() => setF({ collectionId: f.collectionId === c.id ? undefined : c.id })}>
+              <button
+                type="button"
+                key={c.id}
+                className={`chip ${f.collectionId === c.id ? 'chip-on' : ''}`}
+                onClick={() =>
+                  setF({
+                    collectionId: f.collectionId === c.id ? undefined : c.id,
+                  })
+                }
+              >
                 <Icon name={c.icon} size={14} /> {c.name}
               </button>
             ))}

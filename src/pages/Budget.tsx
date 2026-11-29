@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, PiggyBank, Plus, Receipt, Trash2, Wallet } from 'lucide-react';
+import { CarnetTabs } from './Notes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PaymentsList } from '../components/DayViews';
 import { ConfirmButton, Empty, Field, Progress, Section, Segmented, Sheet, Toggle, toast } from '../components/ui';
@@ -23,6 +24,7 @@ export function BudgetPage() {
   return (
     <div className="space-y-5">
       <header className="anim-rise space-y-3">
+        <CarnetTabs active="budget" />
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className="label">Budget</p>

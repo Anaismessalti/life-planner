@@ -285,7 +285,7 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
           <Section title="L'essentiel">
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
               {tiles.map((t) => (
-                <div key={t.id} className={`card p-3 ${t.dark ? 'bg-plum text-white' : ''}`} data-testid={`tile-${t.id}`}>
+                <div key={t.id} className={`card p-3 ${t.dark ? 'bg-plum text-onaccent' : ''}`} data-testid={`tile-${t.id}`}>
                   <div className={`text-[11px] font-medium uppercase tracking-wider ${t.dark ? 'text-white/80' : 'text-soft'}`}>{t.label}</div>
                   <div className="mt-0.5 font-serif text-[28px] font-semibold leading-none" data-testid={`tile-${t.id}-days`}>
                     {t.c.days}

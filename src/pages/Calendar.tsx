@@ -1,28 +1,18 @@
 import { ChevronLeft, ChevronRight, FolderHeart, Inbox, Plane, Plus, Target } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DayAgenda, PaymentsList, Planning, PriorityBoard, TaskList, quickMove, type DayCtx } from '../components/DayViews';
 import { TaskItem } from '../components/TaskItem';
+import { ReviewCard, WeeklyReview } from '../components/WeeklyReview';
+import { useDayLogs, useTrackers } from './Journal';
 import { Empty, Progress, Section, Segmented } from '../components/ui';
-import type { ISODate, Task } from '../db/types';
-import {
-  WEEKDAYS_SHORT,
-  addDays,
-  addMonths,
-  capitalize,
-  fmt,
-  fmtMonth,
-  monthOf,
-  monthStart,
-  range,
-  weekStart,
-  todayISO,
-} from '../lib/dates';
+import type { DayLog, ISODate, Task } from '../db/types';
+import { WEEKDAYS_SHORT, addDays, capitalize, fmt, monthOf, range, weekStart } from '../lib/dates';
 import { eur, financeOccurrencesIn, togglePayment } from '../lib/finance';
 import { useAllTasks, useCategoryMap, useFinance, useMedia, useProjects, useToday } from '../lib/hooks';
 import { expandTasks, isMultiDay, isOpen, spansDay, type TaskView } from '../lib/tasks';
 import { navigate, openEditor, useRoute } from '../lib/ui-store';
 
-type Mode = 'day' | 'week' | 'month' | 'inbox';
+type Mode = 'day' | 'week' | 'upcoming' | 'inbox';
 
 function projectProgress(p: { milestones: { done: boolean }[] }, tasks: Task[]) {
   const total = p.milestones.length + tasks.length;
@@ -33,8 +23,12 @@ function projectProgress(p: { milestones: { done: boolean }[] }, tasks: Task[]) 
 export function CalendarPage() {
   const today = useToday();
   const { param } = useRoute();
-  const [mode, setModeState] = useState<Mode>(param === 'inbox' ? 'inbox' : 'month');
+  const [mode, setModeState] = useState<Mode>(param === 'inbox' ? 'inbox' : param === 'upcoming' ? 'upcoming' : param === 'day' ? 'day' : 'week');
   const [sel, setSel] = useState<ISODate>(today);
+  // Arriver sur « Agenda › À venir » depuis un autre écran sélectionne la bonne vue.
+  useEffect(() => {
+    if (param === 'upcoming' || param === 'inbox' || param === 'day') setModeState(param);
+  }, [param]);
   const all = useAllTasks();
   const cats = useCategoryMap();
   const projectsArr = useProjects();
@@ -42,6 +36,9 @@ export function CalendarPage() {
   const projects = useMemo(() => new Map(projectsArr.map((p) => [p.id, p])), [projectsArr]);
   const ctx: DayCtx = { today, cats, projects };
   const wide = useMedia('(min-width: 1024px)');
+  const [reviewing, setReviewing] = useState(false);
+  const logs = useDayLogs();
+  const trackers = useTrackers();
   const setMode = (m: Mode) => {
     setModeState(m);
     if (m !== 'inbox' && param === 'inbox') navigate('calendar');
@@ -50,24 +47,16 @@ export function CalendarPage() {
   const step = (n: number) => {
     if (mode === 'day') setSel(addDays(sel, n));
     if (mode === 'week') setSel(addDays(sel, 7 * n));
-    if (mode === 'month') setSel(monthStart(addMonths(monthOf(sel), n)));
   };
 
-  const title =
-    mode === 'day'
-      ? capitalize(fmt(sel, 'EEEE d MMMM'))
-      : mode === 'week'
-        ? `Semaine du ${fmt(weekStart(sel), 'd MMM')}`
-        : mode === 'month'
-          ? fmtMonth(monthOf(sel))
-          : 'Plus tard';
+  const title = mode === 'day' ? capitalize(fmt(sel, 'EEEE d MMMM')) : mode === 'week' ? `Semaine du ${fmt(weekStart(sel), 'd MMM')}` : mode === 'upcoming' ? 'À venir' : 'Plus tard';
 
   return (
     <div className="space-y-5">
       <header className="anim-rise space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="h-title text-4xl">{title}</h1>
-          {mode !== 'inbox' && (
+          {(mode === 'day' || mode === 'week') && (
             <div className="flex items-center">
               <button className="icon-btn" onClick={() => step(-1)} aria-label="Précédent">
                 <ChevronLeft size={20} />
@@ -87,25 +76,25 @@ export function CalendarPage() {
           options={[
             { value: 'day', label: 'Jour' },
             { value: 'week', label: 'Semaine' },
-            { value: 'month', label: 'Mois' },
-            { value: 'inbox', label: <span className="inline-flex items-center justify-center gap-1" aria-label="Plus tard"><Inbox size={15} /><span>Plus tard</span></span> },
+            { value: 'upcoming', label: 'À venir' },
+            {
+              value: 'inbox',
+              label: (
+                <span className="inline-flex items-center justify-center gap-1" aria-label="Plus tard">
+                  <Inbox size={15} className="hidden shrink-0 sm:block" />
+                  <span>Plus tard</span>
+                </span>
+              ),
+            },
           ]}
         />
       </header>
 
       {mode === 'day' && <DayView date={sel} all={all} ctx={ctx} finance={finance} />}
       {mode === 'week' && <WeekView sel={sel} all={all} ctx={ctx} finance={finance} wide={wide} onPick={(d) => (setSel(d), setMode('day'))} />}
-      {mode === 'month' && (
-        <MonthView
-          sel={sel}
-          setSel={setSel}
-          all={all}
-          ctx={ctx}
-          finance={finance}
-          wide={wide}
-          projectsArr={projectsArr}
-        />
-      )}
+      {mode === 'upcoming' && <ReviewCard onOpen={() => setReviewing(true)} />}
+      {mode === 'upcoming' && <UpcomingView all={all} ctx={ctx} projectsArr={projectsArr} />}
+      {reviewing && <WeeklyReview today={today} logs={logs as DayLog[]} all={all} trackers={trackers} onClose={() => setReviewing(false)} />}
       {mode === 'inbox' && <InboxView all={all} ctx={ctx} />}
     </div>
   );
@@ -156,21 +145,7 @@ function loadOf(items: TaskView[]) {
 const LOAD_LABEL = ['Libre', 'Légère', 'Remplie', 'Chargée'];
 const LOAD_COLOR = ['transparent', 'rgb(var(--c-mauve))', '#D46A8C', 'rgb(var(--c-rasp))'];
 
-function WeekView({
-  sel,
-  all,
-  ctx,
-  finance,
-  wide,
-  onPick,
-}: {
-  sel: ISODate;
-  all: Task[];
-  ctx: DayCtx;
-  finance: ReturnType<typeof useFinance>;
-  wide: boolean;
-  onPick: (d: ISODate) => void;
-}) {
+function WeekView({ sel, all, ctx, finance, wide, onPick }: { sel: ISODate; all: Task[]; ctx: DayCtx; finance: ReturnType<typeof useFinance>; wide: boolean; onPick: (d: ISODate) => void }) {
   const start = weekStart(sel);
   const days = range(start, addDays(start, 6));
   const tasks = useMemo(() => expandTasks(all, start, addDays(start, 6)), [all, start]);
@@ -200,9 +175,7 @@ function WeekView({
                 if (t.date !== d) quickMove(t, d, `Déplacée au ${fmt(d, 'EEEE d')}`);
               }
             }}
-            className={`card flex flex-col gap-2 p-2.5 transition ${isToday ? 'ring-2 ring-rasp/40' : ''} ${dragOver === d ? 'bg-blush/60' : ''} ${
-              wide ? 'min-h-[420px]' : ''
-            }`}
+            className={`card flex flex-col gap-2 p-2.5 transition ${isToday ? 'ring-2 ring-rasp/40' : ''} ${dragOver === d ? 'bg-blush/60' : ''} ${wide ? 'min-h-[420px]' : ''}`}
             data-testid="week-day"
           >
             <button className="flex items-center justify-between text-left" onClick={() => onPick(d)}>
@@ -213,7 +186,7 @@ function WeekView({
               {load.level > 0 && (
                 <span className="flex items-center gap-1 text-[11px] text-soft" title={`${Math.round(load.minutes / 60)} h estimées`}>
                   <span className="h-2 w-2 rounded-full" style={{ background: LOAD_COLOR[load.level] }} />
-                  {LOAD_LABEL[load.level]}
+                  <span className={wide ? 'sr-only' : ''}>{LOAD_LABEL[load.level]}</span>
                 </span>
               )}
             </button>
@@ -258,206 +231,133 @@ function WeekView({
   );
 }
 
-function MonthView({
-  sel,
-  setSel,
-  all,
-  ctx,
-  finance,
-  wide,
-  projectsArr,
-}: {
-  sel: ISODate;
-  setSel: (d: ISODate) => void;
-  all: Task[];
-  ctx: DayCtx;
-  finance: ReturnType<typeof useFinance>;
-  wide: boolean;
-  projectsArr: ReturnType<typeof useProjects>;
-}) {
-  const month = monthOf(sel);
-  const gridStart = weekStart(monthStart(month));
-  const days = range(gridStart, addDays(gridStart, 41));
-  const tasks = useMemo(() => expandTasks(all, days[0], days[41]), [all, days[0]]);
-  const pay = financeOccurrencesIn(finance, days[0], days[41]);
-  const selItems = tasks.filter((t) => spansDay(t, sel));
-  const selPay = pay.filter((p) => p.date === sel);
-
-  // Objectifs du mois ; ceux des mois passés non terminés remontent dans le mois en cours (rien n'est oublié).
-  const curMonth = monthOf(todayISO());
-  const goals = all.filter(
-    (t) => !t.deleted && !t.date && !t.recurrence && (t.targetMonth === month || (month === curMonth && !!t.targetMonth && t.targetMonth < month && isOpen(t))),
-  );
-  const goalProjects = projectsArr.filter(
-    (p) => p.status !== 'abandoned' && (p.targetMonth === month || (!p.targetMonth && p.dueDate && monthOf(p.dueDate) === month)),
-  );
-
-  const grid = (
-    <div className="card p-2 sm:p-3">
-      <div className="grid grid-cols-7 pb-1 text-center">
-        {WEEKDAYS_SHORT.map((w) => (
-          <div key={w} className="label py-1 text-[10px]">
-            {w}
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
-        {days.map((d) => {
-          const items = tasks.filter((t) => spansDay(t, d));
-          const dpay = pay.filter((p) => p.date === d);
-          const out = monthOf(d) !== month;
-          const isSel = d === sel;
-          const isToday = d === ctx.today;
-          const stays = items.filter(isMultiDay);
-          // Vue du mois = vue d'ensemble : les rendez-vous (pas les tâches), et les séjours en bandes.
-          const dots = items.filter((t) => t.kind === 'event' && !isMultiDay(t) && t.outcome !== 'cancelled' && t.outcome !== 'noshow').slice(0, 4).map((t) => (t.categoryId && ctx.cats.get(t.categoryId)?.color) || '#A83278');
-          const wd = (new Date(d + 'T12:00').getDay() + 6) % 7;
-          return (
-            <button
-              key={d}
-              onClick={() => setSel(d)}
-              className={`flex aspect-square flex-col items-center justify-start rounded-xl p-1 transition sm:aspect-[1.15] ${
-                isSel ? 'bg-rasp text-white shadow-lift' : isToday ? 'bg-blush text-rasp' : 'hover:bg-blush/50'
-              } ${out ? 'opacity-35' : ''}`}
-              data-testid={`month-day-${d}`}
-            >
-              <span className={`text-sm font-semibold ${isSel ? '' : ''}`}>{Number(d.slice(8))}</span>
-              <span className="mt-auto flex flex-wrap justify-center gap-0.5 pb-0.5">
-                {dots.map((c, i) => (
-                  <span key={i} className="h-1.5 w-1.5 rounded-full" style={{ background: isSel ? '#fff' : c }} />
-                ))}
-                {dpay.length > 0 && <span className={`text-[9px] font-bold leading-none ${isSel ? 'text-white' : 'text-plum'}`}>€</span>}
-              </span>
-              {stays.slice(0, 2).map((t) => {
-                const first = t.date === d || wd === 0;
-                const last = t.endDate === d || wd === 6;
-                const c = (t.categoryId && ctx.cats.get(t.categoryId)?.color) || '#C7A0C9';
-                return (
-                  <span
-                    key={t.id}
-                    className={`-mx-1 mb-0.5 block h-1.5 self-stretch ${first ? 'ml-0.5 rounded-l-full' : ''} ${last ? 'mr-0.5 rounded-r-full' : ''}`}
-                    style={{ background: isSel ? '#fff' : c }}
-                    title={t.title}
-                    data-testid="month-stay"
-                  />
-                );
-              })}
-              {wide && items.length > 0 && (
-                <span className={`hidden w-full truncate text-[10px] leading-tight lg:block ${isSel ? 'text-white/90' : 'text-soft'}`}>{items[0].title}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-
-  const goalsPanel = (
-    <Section
-      title={
-        <span className="inline-flex items-center gap-2">
-          <Target size={18} className="text-rasp" /> Mes objectifs de {fmtMonth(month).split(' ')[0].toLowerCase()}
-        </span>
-      }
-      action={
-        <button className="btn-soft py-1.5 text-xs" onClick={() => openEditor({ type: 'task', defaults: { targetMonth: month, date: undefined } })}>
-          + Objectif
-        </button>
-      }
-    >
-      {goalProjects.map((p) => {
-        const pt = all.filter((t) => !t.deleted && t.projectId === p.id && !t.recurrence);
-        const pct = projectProgress(p, pt);
-        return (
-          <button key={p.id} onClick={() => navigate('projects', p.id)} className="card w-full space-y-2 p-3 text-left">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <FolderHeart size={16} className="text-rasp" />
-              <span className="flex-1 truncate">{p.title}</span>
-              <span className="text-xs text-soft">{pct}%</span>
-            </div>
-            <Progress value={pct} />
-          </button>
-        );
-      })}
-      <TaskList tasks={goals} ctx={ctx} empty="Ajoute ici ce que tu veux accomplir ce mois-ci, sans choisir de jour." />
-    </Section>
-  );
-
-  const monthEnd = addDays(monthStart(addMonths(month, 1)), -1);
-  const staysOfMonth = tasks
-    .filter((t) => isMultiDay(t) && t.date! <= monthEnd && t.endDate! >= monthStart(month) && t.outcome !== 'cancelled')
+/**
+ * « À venir » remplace la grille du mois (29/11/2026 : « la vision du mois ne sert à rien ») :
+ * les voyages d'abord, puis les rendez-vous des semaines qui viennent, les objectifs du mois et les projets.
+ */
+function UpcomingView({ all, ctx, projectsArr }: { all: Task[]; ctx: DayCtx; projectsArr: ReturnType<typeof useProjects> }) {
+  const today = ctx.today;
+  const horizon = addDays(today, 183);
+  const tasks = useMemo(() => expandTasks(all, today, horizon), [all, today, horizon]);
+  const stays = tasks
+    .filter((t) => isMultiDay(t) && t.endDate! >= today && t.outcome !== 'cancelled')
     .filter((t, i, arr) => arr.findIndex((x) => x.id === t.id) === i)
     .sort((a, b) => a.date!.localeCompare(b.date!));
-  const staysPanel = (
-    <Section
-      title={
-        <span className="inline-flex items-center gap-2">
-          <Plane size={18} className="text-rasp" /> Voyages et séjours
-        </span>
-      }
-      action={
-        <button className="btn-soft py-1.5 text-xs" onClick={() => openEditor({ type: 'task', defaults: { kind: 'event', date: sel, endDate: addDays(sel, 2) } })} data-testid="add-stay">
-          + Prévoir
-        </button>
-      }
-    >
-      {staysOfMonth.length ? (
-        <div className="space-y-2" data-testid="month-stays">
-          {staysOfMonth.map((t) => {
-            const c = (t.categoryId && ctx.cats.get(t.categoryId)?.color) || '#C7A0C9';
-            const n = Math.round((Date.parse(t.endDate!) - Date.parse(t.date!)) / 864e5) + 1;
-            return (
-              <button key={t.id} className="card flex w-full items-center gap-3 p-3 text-left" onClick={() => openEditor({ type: 'task', task: t })}>
-                <span className="h-10 w-1.5 shrink-0 rounded-full" style={{ background: c }} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{t.title}</span>
-                  <span className="block text-xs text-soft">
-                    du {fmt(t.date!, 'EEE d')} au {fmt(t.endDate!, 'EEE d MMMM')} · {n} jours{t.location ? ` · ${t.location}` : ''}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="text-xs text-soft">Rien de prévu ce mois-ci.</p>
-      )}
-    </Section>
-  );
+  const in30 = addDays(today, 30);
+  const events = tasks
+    .filter((t) => t.kind === 'event' && !isMultiDay(t) && t.date && t.date > today && t.date <= in30 && !t.outcome)
+    .sort((a, b) => (a.date! + (a.time || '')).localeCompare(b.date! + (b.time || '')));
+  const byDay = new Map<string, TaskView[]>();
+  for (const e of events) byDay.set(e.date!, [...(byDay.get(e.date!) || []), e]);
 
-  const dayPanel = (
-    <Section
-      title={capitalize(fmt(sel, 'EEEE d MMMM'))}
-      action={
-        <button className="btn-soft py-1.5 text-xs" onClick={() => openEditor({ type: 'task', defaults: { date: sel } })}>
-          + Ajouter
-        </button>
-      }
-    >
-      <PaymentsList items={selPay} onToggle={togglePayment} />
-      <TaskList tasks={selItems} ctx={{ ...ctx, day: sel }} empty="Rien de prévu ce jour-là" />
-    </Section>
-  );
+  const month = monthOf(today);
+  const goals = all.filter((t) => !t.deleted && !t.date && !t.recurrence && !!t.targetMonth && t.targetMonth <= month && isOpen(t));
+  const active = projectsArr.filter((p) => p.status === 'active' || p.status === 'planned');
 
-  if (wide)
-    return (
-      <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-6">
-        <div className="space-y-6">
-          {grid}
-          {dayPanel}
-        </div>
-        <div className="space-y-6">
-          {staysPanel}
-          {goalsPanel}
-        </div>
-      </div>
-    );
   return (
-    <div className="space-y-6">
-      {grid}
-      {staysPanel}
-      {dayPanel}
-      {goalsPanel}
+    <div className="space-y-7">
+      <Section
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Plane size={18} className="text-rasp" /> Voyages et séjours
+          </span>
+        }
+        action={
+          <button className="btn-primary py-1.5 text-xs" onClick={() => openEditor({ type: 'stay' })} data-testid="add-stay">
+            <Plus size={14} /> Voyage
+          </button>
+        }
+      >
+        {stays.length ? (
+          <div className="space-y-2" data-testid="upcoming-stays">
+            {stays.map((t) => {
+              const n = Math.round((Date.parse(t.endDate!) - Date.parse(t.date!)) / 864e5) + 1;
+              const now = t.date! <= today;
+              const away = t.categoryId === 'cat-voyages';
+              return (
+                <button
+                  key={t.id}
+                  className={`flex w-full items-center gap-3 rounded-2xl p-3.5 text-left ${now ? 'card-hero' : 'card'}`}
+                  onClick={() => openEditor({ type: 'task', task: t })}
+                  data-testid="upcoming-stay"
+                >
+                  <span className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl ${now ? 'bg-onhero/15' : 'bg-blush text-plum'}`}>
+                    <span className="text-[17px] font-semibold leading-none">{fmt(t.date!, 'd')}</span>
+                    <span className="text-[10px] uppercase">{fmt(t.date!, 'MMM')}</span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-serif text-lg font-semibold leading-tight">{t.title}</span>
+                    <span className={`block text-xs ${now ? 'opacity-80' : 'text-soft'}`}>
+                      {now ? 'en ce moment · ' : ''}
+                      {away ? '' : 'chez moi · '}du {fmt(t.date!, 'EEE d')} au {fmt(t.endDate!, 'EEE d MMM')} · {n} jours
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-soft">Aucun voyage prévu. Touche « Voyage », ou écris « Lisbonne du 4 au 6 décembre » dans le +.</p>
+        )}
+      </Section>
+
+      <Section title="Prochains rendez-vous">
+        {!events.length && <p className="text-sm text-soft">Rien dans les 30 prochains jours.</p>}
+        <div className="space-y-4" data-testid="upcoming-events">
+          {[...byDay.entries()].map(([d, list]) => (
+            <div key={d} className="space-y-2">
+              <div className="label">{d === addDays(today, 1) ? 'Demain' : capitalize(fmt(d, 'EEEE d MMMM'))}</div>
+              <TaskList tasks={list} ctx={{ ...ctx, day: d }} />
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Target size={18} className="text-rasp" /> Mes objectifs du mois
+          </span>
+        }
+        action={
+          <button className="btn-soft py-1.5 text-xs" onClick={() => openEditor({ type: 'task', defaults: { targetMonth: month, date: undefined } })} data-testid="add-goal">
+            + Objectif
+          </button>
+        }
+      >
+        <TaskList tasks={goals} ctx={ctx} empty="Ce que tu veux accomplir ce mois-ci, sans choisir de jour." />
+      </Section>
+
+      <Section
+        title={
+          <span className="inline-flex items-center gap-2">
+            <FolderHeart size={18} className="text-rasp" /> Mes projets
+          </span>
+        }
+        action={
+          <button className="btn-soft py-1.5 text-xs" onClick={() => navigate('projects')} data-testid="open-projects">
+            Tout voir
+          </button>
+        }
+      >
+        {active.length ? (
+          <div className="space-y-2">
+            {active.slice(0, 4).map((p) => {
+              const pt = all.filter((t) => !t.deleted && t.projectId === p.id && !t.recurrence);
+              return (
+                <button key={p.id} onClick={() => navigate('projects', p.id)} className="card w-full space-y-2 p-3 text-left">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <span className="flex-1 truncate">{p.title}</span>
+                  </div>
+                  <Progress value={projectProgress(p, pt)} />
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-soft">Aucun projet en cours.</p>
+        )}
+      </Section>
     </div>
   );
 }
@@ -491,4 +391,3 @@ function InboxView({ all, ctx }: { all: Task[]; ctx: DayCtx }) {
     </div>
   );
 }
-

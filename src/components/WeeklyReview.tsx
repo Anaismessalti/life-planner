@@ -1,19 +1,22 @@
-// Revue du dimanche : 10 minutes pour garder la semaine, trier ce qui traîne et donner un cap à la suivante.
-import { ArrowRight, CalendarHeart, Check, ChevronLeft } from 'lucide-react';
+// « Organiser ma semaine », chaque dimanche (souhait d'Anaïs, 29/11/2026) : un regard sur la semaine passée,
+// trier ce qui traîne, placer la semaine qui vient jour par jour, puis un cap.
+import { ArrowRight, CalendarHeart, Check, ChevronLeft, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { DayLog, ISODate, Task, Tracker } from '../db/types';
 import { setOutcome } from '../lib/agenda';
-import { DEFAULT_HABITS, normalizeHabits, weekStatus, type HabitSetting } from '../lib/bridge';
-import { addDays, fmt, monthOf } from '../lib/dates';
+import { addDays, capitalize, fmt, monthOf, range } from '../lib/dates';
 import { eur, monthSummary } from '../lib/finance';
-import { useFinance, useSetting } from '../lib/hooks';
+import { useFinance } from '../lib/hooks';
 import { MOODS, moodWord } from '../lib/journal';
-import { lingering, reviewWeek, upcoming, weekRecap } from '../lib/weekly';
-import { moveTask, postponeCount } from '../lib/tasks';
+import { lingering, reviewWeek, weekRecap } from '../lib/weekly';
+import { expandTasks, moveTask, postponeCount } from '../lib/tasks';
+import { openEditor } from '../lib/ui-store';
+
+const isClosed = (t: { status: string; outcome?: string }) => t.status === 'done' || !!t.outcome;
 import { saveLog } from '../pages/Journal';
 import { GrowText, Sheet, toast } from './ui';
 
-const STEPS = ['Ta semaine', 'Ce qui traîne', 'Tes habitudes', 'La semaine qui vient'];
+const STEPS = ['Ta semaine passée', 'Ce qui traîne', 'Ta semaine qui vient', 'Ton cap'];
 
 export function WeeklyReview({ today, logs, all, trackers, onClose }: { today: ISODate; logs: DayLog[]; all: Task[]; trackers: Tracker[]; onClose: () => void }) {
   const { from, to } = reviewWeek(today);
@@ -23,15 +26,20 @@ export function WeeklyReview({ today, logs, all, trackers, onClose }: { today: I
   const [focus, setFocus] = useState(saved?.focus || '');
   const recap = useMemo(() => weekRecap(logs, all, from, to), [logs, all, from, to]);
   const stuck = lingering(all, today);
-  const next = upcoming(all, today);
   const finance = useFinance();
   const budget = monthSummary(finance, monthOf(today), { today });
-  const rawHabits = useSetting<HabitSetting[]>('habits', DEFAULT_HABITS);
-  const byDate = useMemo(() => new Map(logs.filter((l) => !l.deleted).map((l) => [l.date, l])), [logs]);
-  const habits = weekStatus(normalizeHabits(rawHabits), byDate, to, trackers.filter((t) => !t.deleted));
+  // La semaine qui vient : du lundi après la semaine revue au dimanche suivant.
+  const nextFrom = addDays(to, 1);
+  const nextWeek = useMemo(() => expandTasks(all, nextFrom, addDays(nextFrom, 6)).filter((t) => t.kind === 'event' || !isClosed(t)), [all, nextFrom]);
   const mood = recap.moodAvg ? MOODS[Math.round(recap.moodAvg) - 1] : undefined;
   const finish = async () => {
-    await saveLog(to, { review: { win: win.trim() || undefined, focus: focus.trim() || undefined, doneAt: Date.now() } });
+    await saveLog(to, {
+      review: {
+        win: win.trim() || undefined,
+        focus: focus.trim() || undefined,
+        doneAt: Date.now(),
+      },
+    });
     onClose();
     toast('Revue faite. Bonne semaine');
   };
@@ -43,7 +51,7 @@ export function WeeklyReview({ today, logs, all, trackers, onClose }: { today: I
       onClose={onClose}
       title={
         <span className="flex items-center gap-2">
-          <CalendarHeart size={20} /> Ma semaine en revue
+          <CalendarHeart size={20} /> Organiser ma semaine
         </span>
       }
       footer={
@@ -77,9 +85,7 @@ export function WeeklyReview({ today, logs, all, trackers, onClose }: { today: I
           <p className="font-serif text-xl italic text-plum" data-testid="review-step">
             {STEPS[step]}
           </p>
-          <p className="text-xs text-soft">
-            {step === 3 ? `Du ${fmt(addDays(to, 1), 'd MMMM')} au ${fmt(addDays(to, 7), 'd MMMM')}` : `Du ${fmt(from, 'd MMMM')} au ${fmt(to, 'd MMMM')}`}
-          </p>
+          <p className="text-xs text-soft">{step === 3 ? `Du ${fmt(addDays(to, 1), 'd MMMM')} au ${fmt(addDays(to, 7), 'd MMMM')}` : `Du ${fmt(from, 'd MMMM')} au ${fmt(to, 'd MMMM')}`}</p>
         </div>
 
         {step === 0 && (
@@ -90,7 +96,9 @@ export function WeeklyReview({ today, logs, all, trackers, onClose }: { today: I
                 <div className="text-[11px] text-soft">jours notés</div>
               </div>
               <div className="card p-2.5">
-                <div className="font-serif text-2xl font-semibold text-plum" data-testid="review-done">{recap.tasksDone}</div>
+                <div className="font-serif text-2xl font-semibold text-plum" data-testid="review-done">
+                  {recap.tasksDone}
+                </div>
                 <div className="text-[11px] text-soft">tâches faites</div>
               </div>
               <div className="card p-2.5">
@@ -149,41 +157,42 @@ export function WeeklyReview({ today, logs, all, trackers, onClose }: { today: I
             </p>
           ))}
 
-        {step === 2 &&
-          (habits.length ? (
-            <div className="space-y-2" data-testid="review-habits">
-              {habits.map((h) => (
-                <div key={h.tracker.id} className="flex items-center gap-3">
-                  <span className="min-w-0 flex-1 truncate">{h.tracker.name}</span>
-                  <span className={`font-semibold ${h.done >= h.target ? 'text-plum' : 'text-soft'}`}>
-                    {h.done}/{h.target}
+        {step === 2 && (
+          <div className="space-y-2" data-testid="review-plan">
+            {range(nextFrom, addDays(nextFrom, 6)).map((d) => {
+              const items = nextWeek.filter((t) => t.date === d || (t.date && t.endDate && t.date <= d && t.endDate >= d));
+              return (
+                <div key={d} className="flex items-start gap-3 rounded-2xl border border-line bg-card px-3 py-2.5" data-testid={`plan-${d}`}>
+                  <span className="w-12 shrink-0 pt-0.5 text-sm font-semibold text-plum">{capitalize(fmt(d, 'EEE d'))}</span>
+                  <span className="min-w-0 flex-1 space-y-0.5 text-sm">
+                    {items.length ? (
+                      items.map((t) => (
+                        <span key={t.id + d} className="block truncate">
+                          {t.time && t.date === d ? <span className="text-soft">{t.time} · </span> : null}
+                          {t.title}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-soft">Libre</span>
+                    )}
                   </span>
-                  <span className="w-24 text-right text-xs text-soft">{h.done >= h.target ? 'objectif tenu' : h.done ? 'en chemin' : 'pas cette fois'}</span>
+                  <button
+                    className="icon-btn h-8 w-8 shrink-0"
+                    onClick={() => openEditor({ type: 'task', defaults: { date: d } })}
+                    aria-label={`Ajouter le ${fmt(d, 'EEEE d')}`}
+                    data-testid={`plan-add-${d}`}
+                  >
+                    <Plus size={16} />
+                  </button>
                 </div>
-              ))}
-              <p className="pt-1 text-xs text-soft">Une semaine plus calme n’efface rien : on repart lundi. Tu peux changer tes objectifs avec le crayon sur l’accueil.</p>
-            </div>
-          ) : (
-            <p className="text-sm text-soft">Aucune habitude suivie pour l’instant.</p>
-          ))}
+              );
+            })}
+            <p className="pt-1 text-xs text-soft">Pose ce qui compte sur un jour ; le reste peut attendre dans « Plus tard ».</p>
+          </div>
+        )}
 
         {step === 3 && (
           <div className="space-y-4">
-            {next.length > 0 ? (
-              <div className="space-y-1.5" data-testid="review-upcoming">
-                <div className="label">À venir</div>
-                {next.slice(0, 10).map((t) => (
-                  <div key={t.id + (t.date || '')} className="flex gap-3 text-sm">
-                    <span className="w-20 shrink-0 text-soft">{fmt((t.kind === 'event' ? t.date : t.dueDate)!, 'EEE d')}</span>
-                    <span className="truncate">
-                      {t.kind === 'event' ? `${t.time ? t.time + ' · ' : ''}${t.title}` : `Échéance : ${t.title}`}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-soft">Rien de fixé pour les 7 prochains jours.</p>
-            )}
             <div className="card flex items-center justify-between p-3 text-sm">
               <span>Budget du mois, reste prévu</span>
               <span className={`font-semibold ${budget.remainingForecast < 0 ? 'text-red-600' : 'text-plum'}`}>{eur(budget.remainingForecast)}</span>
@@ -208,8 +217,8 @@ export function ReviewCard({ onOpen }: { onOpen: () => void }) {
         <CalendarHeart size={18} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-serif text-xl italic text-plum">Ma semaine en revue</span>
-        <span className="block text-xs text-soft">10 minutes : souvenirs, ce qui traîne, habitudes, la semaine qui vient</span>
+        <span className="block font-serif text-xl italic text-plum">Organiser ma semaine</span>
+        <span className="block text-xs text-soft">10 minutes pour préparer la semaine qui vient</span>
       </span>
       <ArrowRight size={18} className="text-plum" />
     </button>
@@ -218,8 +227,6 @@ export function ReviewCard({ onOpen }: { onOpen: () => void }) {
 
 /** Le cap de la semaine, choisi à la dernière revue (7 jours au plus). */
 export function weekFocus(logs: DayLog[], today: ISODate): string | undefined {
-  const recent = logs
-    .filter((l) => l.review?.focus && l.review.doneAt && l.date <= today && l.date >= addDays(today, -7))
-    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  const recent = logs.filter((l) => l.review?.focus && l.review.doneAt && l.date <= today && l.date >= addDays(today, -7)).sort((a, b) => b.date.localeCompare(a.date))[0];
   return recent?.review?.focus;
 }

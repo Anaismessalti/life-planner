@@ -112,3 +112,40 @@ describe('Random thoughts', () => {
     ]);
   });
 });
+
+describe('Refonte du 29/11', () => {
+  it('« + » comprend les séjours', async () => {
+    const { parseQuick } = await import('../src/lib/parse');
+    expect(parseQuick('Chez maman du 4 au 6 décembre', '2026-11-29')).toMatchObject({ title: 'Chez maman', date: '2026-12-04', endDate: '2026-12-06', kind: 'event' });
+    expect(parseQuick('Lisbonne du 30 novembre au 2 décembre', '2026-11-29')).toMatchObject({ date: '2026-11-30', endDate: '2026-12-02' });
+    expect(parseQuick('Ski du 28 décembre au 3 janvier', '2026-11-29')).toMatchObject({ date: '2026-12-28', endDate: '2027-01-03' });
+    expect(parseQuick('Londres du 4/12 au 6/12', '2026-11-29')).toMatchObject({ title: 'Londres', date: '2026-12-04', endDate: '2026-12-06' });
+    expect(parseQuick('Appeler maman demain 18h', '2026-11-29').endDate).toBeUndefined();
+  });
+  it('un séjour « Vacances et voyages » compte comme Voyage dans le journal, même chez maman', async () => {
+    const { suggestFromEvent } = await import('../src/lib/bridge');
+    const tr = (id: string, name: string) => ({ id, name, icon: 'x', color: '#000', order: 0, group: 'autres' as const, createdAt: 1, updatedAt: 1 });
+    const trackers = [tr('tr-voyage', 'Voyage'), tr('tr-famille', 'Repas de famille')];
+    const contacts = [{ id: 'pe-maman', name: 'Maman', kind: 'person' as const, icon: 'heart', color: '#000', order: 0, createdAt: 1, updatedAt: 1 }];
+    const base = { id: 't', kind: 'event' as const, title: 'Chez maman', priority: 'should' as const, subtasks: [], status: 'todo' as const, date: '2026-12-04', endDate: '2026-12-06', createdAt: 1, updatedAt: 1 };
+    expect(suggestFromEvent({ ...base, categoryId: 'cat-voyages' } as any, trackers, contacts)?.tracker.id).toBe('tr-voyage');
+    expect(suggestFromEvent({ ...base, categoryId: 'cat-voyages' } as any, trackers, contacts)?.item.people).toEqual(['pe-maman']);
+  });
+  it('courses : les habituels proposés en tapant, début de mot d’abord, sans ce qui est déjà dans la liste', async () => {
+    const { suggest } = await import('../src/pages/notebook/Groceries');
+    const g = (id: string, name: string, need = false) => ({ id, name, aisle: 'x', need, order: 0, createdAt: 1, updatedAt: 1 });
+    const all = [g('a', 'Lait'), g('b', 'Pain de mie'), g('c', 'Lessive', true), g('d', 'Chocolat au lait')];
+    expect(suggest(all, 'lai').map((x) => x.name)).toEqual(['Lait', 'Chocolat au lait']);
+    expect(suggest(all, 'les')).toEqual([]);
+    expect(suggest(all, 'mie').map((x) => x.name)).toEqual(['Pain de mie']);
+  });
+  it('la journée commence à 4 h', async () => {
+    const { todayISO } = await import('../src/lib/dates');
+    const real = Date.now;
+    Date.now = () => new Date('2026-11-30T02:00:00+01:00').getTime();
+    expect(todayISO()).toBe('2026-11-29');
+    Date.now = () => new Date('2026-11-30T04:30:00+01:00').getTime();
+    expect(todayISO()).toBe('2026-11-30');
+    Date.now = real;
+  });
+});

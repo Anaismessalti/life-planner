@@ -87,7 +87,7 @@ export function HabitsWeek({ today, logs, trackers }: { today: ISODate; logs: Da
         <div className="flex items-center gap-1">
           {!edit && (
             <button
-              className={`rounded-full px-2.5 py-1 text-[11px] ${soft ? 'bg-plum text-white' : tired ? 'bg-blush text-plum' : 'text-soft'}`}
+              className={`rounded-full px-2.5 py-1 text-[11px] ${soft ? 'bg-plum text-onaccent' : tired ? 'bg-blush text-plum' : 'text-soft'}`}
               onClick={() => saveLog(today, { soft: soft ? undefined : true })}
               data-testid="soft-day"
             >

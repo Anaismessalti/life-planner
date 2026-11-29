@@ -10,28 +10,32 @@ const page = await ctx.newPage();
 page.on('pageerror', (e) => errors.push(e.message));
 await page.clock.install({ time: new Date('2026-11-27T09:00:00+01:00') });
 
-await page.goto(BASE + '#/calendar');
+await page.goto(BASE + '#/calendar/upcoming');
 await page.waitForTimeout(800);
-ok('Vue du mois : un encart « Voyages et séjours »', (await page.getByText('Voyages et séjours').count()) === 1);
+ok('Agenda « À venir » : les voyages en premier', (await page.getByText('Voyages et séjours').count()) === 1);
 await page.getByTestId('add-stay').click();
-await page.getByTestId('task-title').fill('Arrivée Lyna');
-ok('Le séjour est proposé sur plusieurs jours', await page.getByTestId('event-end').isVisible());
-await page.getByTestId('multi-day').getByRole('button', { name: '3 jours' }).click();
-ok('3 jours : jusqu’au dimanche 29', (await page.getByTestId('event-end').inputValue()) === '2026-11-29');
-await page.locator('input[type=time]').fill('18:30');
-await page.getByTestId('save-task').click();
+await page.getByRole('button', { name: 'On vient chez moi' }).click();
+await page.getByTestId('stay-title').fill('Arrivée Lyna');
+ok('Fiche courte : 3 jours proposés d’office (27 → 29)', (await page.getByTestId('stay-to').inputValue()) === '2026-11-29');
+await page.getByTestId('stay-time').fill('18:30');
+await page.getByTestId('stay-save').click();
 await page.waitForTimeout(600);
+const panel = await page.getByTestId('upcoming-stays').textContent();
+ok('À venir : Lyna, chez moi, 3 jours', panel.includes('Arrivée Lyna') && panel.includes('3 jours') && panel.includes('chez moi'), panel);
 
-const bands = async (d) => page.getByTestId(`month-day-${d}`).getByTestId('month-stay').count();
-ok('Mois : une bande sur chaque jour du séjour', (await bands('2026-11-27')) === 1 && (await bands('2026-11-28')) === 1 && (await bands('2026-11-29')) === 1);
-ok('Mois : rien avant ni après', (await bands('2026-11-26')) === 0 && (await bands('2026-11-30')) === 0);
-const panel = await page.getByTestId('month-stays').textContent();
-ok('Voyages et séjours : Lyna, 3 jours', panel.includes('Arrivée Lyna') && panel.includes('3 jours'), panel);
-
-await page.getByTestId('month-day-2026-11-29').click();
+await page.getByRole('button', { name: 'Semaine', exact: true }).click();
 await page.waitForTimeout(300);
-const stay29 = page.locator('[data-testid=stay]').first();
-ok('Dimanche 29 : « jour 3 sur 3 »', (await stay29.textContent()).includes('jour 3 sur 3'), await stay29.textContent());
+const days = await page.locator('[data-testid=week-day]:has-text("Arrivée Lyna")').count();
+ok('Semaine : le séjour sur chacun des 3 jours', days === 3, String(days));
+
+// Le « + » comprend un voyage écrit en toutes lettres
+await page.getByTestId('fab').click();
+await page.getByTestId('quick-input').fill('Chez maman du 4 au 6 décembre');
+ok('« + » : « séjour du vendredi 4 décembre au dimanche 6 décembre » compris', (await page.locator('[role=dialog]').textContent()).includes('séjour du vendredi 4 décembre au dimanche 6 décembre'));
+await page.keyboard.press('Enter');
+await page.waitForTimeout(500);
+const maman = await page.evaluate(() => new Promise((r) => { const q = indexedDB.open('life-planner'); q.onsuccess = () => { const t = q.result.transaction('tasks').objectStore('tasks').getAll(); t.onsuccess = () => r(t.result.find((x) => x.title === 'Chez maman')); }; }));
+ok('« + » : voyage chez maman enregistré du 4 au 6, rangé en voyage', maman?.kind === 'event' && maman.date === '2026-12-04' && maman.endDate === '2026-12-06' && maman.categoryId === 'cat-voyages', JSON.stringify(maman));
 
 // Aujourd'hui : jour 1, avec l'heure d'arrivée
 await page.goto(BASE + '#/today');

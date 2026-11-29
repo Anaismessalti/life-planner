@@ -31,9 +31,10 @@ function nextDate(day: number, month: number, today: ISODate, year?: number): IS
 export function parseQuick(
   input: string,
   today: ISODate = todayISO(),
-): { title: string; date?: ISODate; time?: HHmm; duration?: number; priority?: Priority; kind?: 'task' | 'event' } {
+): { title: string; date?: ISODate; endDate?: ISODate; time?: HHmm; duration?: number; priority?: Priority; kind?: 'task' | 'event' } {
   let s = ` ${input.trim().replace(/(\S)(!+)(?=\s|$)/g, '$1 $2')} `;
   let date: ISODate | undefined;
+  let endDate: ISODate | undefined;
   let time: HHmm | undefined;
   let duration: number | undefined;
   let priority: Priority | undefined;
@@ -43,7 +44,28 @@ export function parseQuick(
     return m;
   };
   const hhmm = (h: number, mi: number) => (h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : undefined);
-  if (take(/\s(après[- ]demain)\s/i)) date = addDays(today, 2);
+  // Séjour : « du 4 au 6 décembre », « du 30 novembre au 2 décembre », « du 4/12 au 6/12 »
+  const stay = take(new RegExp(`\\s(?:du\\s)(\\d{1,2})(?:er)?(?:\\s${MONTH_RE}\\.?)?\\s(?:au|-|–)\\s(\\d{1,2})(?:er)?\\s${MONTH_RE}\\.?(?:\\s(\\d{4}))?(?=\\s)`, 'iu'));
+  const stayN = stay ? null : take(/\s(?:du\s)(\d{1,2})\/(\d{1,2})\s(?:au|-|–)\s(\d{1,2})\/(\d{1,2})(?=\s)/);
+  if (stay || stayN) {
+    const [d1, m1, d2, m2, y] = stay
+      ? [Number(stay[1]), stay[2] ? monthIndex(stay[2]) : -1, Number(stay[3]), monthIndex(stay[4]), stay[5] ? Number(stay[5]) : undefined]
+      : [Number(stayN![1]), Number(stayN![2]) - 1, Number(stayN![3]), Number(stayN![4]) - 1, undefined];
+    const end = nextDate(d2, m2, today, y);
+    if (end) {
+      const startMonth = m1 >= 0 ? m1 : d1 <= d2 ? m2 : (m2 + 11) % 12;
+      let ey = Number(end.slice(0, 4));
+      if (startMonth > m2) ey -= 1;
+      const start = nextDate(d1, startMonth, today, ey);
+      if (start && start <= end) {
+        date = start;
+        if (end > start) endDate = end;
+      }
+    }
+  }
+  if (date) {
+    /* séjour déjà compris */
+  } else if (take(/\s(après[- ]demain)\s/i)) date = addDays(today, 2);
   else if (take(/\s(demain)\s/i)) date = addDays(today, 1);
   else if (take(/\s(aujourd'hui|aujourd’hui|ce soir)\s/i)) date = today;
   else {
@@ -99,6 +121,6 @@ export function parseQuick(
   // Un rendez-vous reconnu (« entretien », « dentiste », « rdv »…) avec une heure ou une date précise devient un rendez-vous fixe
   // … sauf s'il s'agit d'une démarche à faire (« prendre rdv chez le dentiste », « appeler le médecin »).
   const chore = /(?:^|[^\p{L}])(prendre|appeler|rappeler|réserver|reserver|annuler|décaler|decaler|booker)(?=$|[^\p{L}])/iu.test(input);
-  const kind = (time || date) && !chore && EVENT_WORDS.test(input) ? 'event' : undefined;
-  return { title: title ? title.charAt(0).toUpperCase() + title.slice(1) : input.trim(), date, time, duration, priority, kind };
+  const kind = endDate || ((time || date) && !chore && EVENT_WORDS.test(input)) ? 'event' : undefined;
+  return { title: title ? title.charAt(0).toUpperCase() + title.slice(1) : input.trim(), date, endDate, time, duration, priority, kind };
 }

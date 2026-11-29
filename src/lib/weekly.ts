@@ -17,10 +17,10 @@ export function reviewDue(today: ISODate, hour: number, logs: DayLog[]): boolean
   const done = logs.find((l) => l.date === to)?.review?.doneAt;
   if (done) return false;
   const isSunday = today === to;
-  const isMonday = today === addDays(to, 1);
   // Rien à revoir si la semaine est restée vide (app toute neuve).
   const any = logs.some((l) => !l.deleted && l.date >= from && l.date <= to);
-  return any && ((isSunday && hour >= 10) || isMonday);
+  // Le dimanche, pour organiser la semaine qui vient (à partir de midi) ; jamais le lundi matin.
+  return any && isSunday && hour >= 12;
 }
 
 export interface WeekRecap {

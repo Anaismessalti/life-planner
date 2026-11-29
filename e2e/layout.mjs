@@ -13,6 +13,7 @@ const SIZES = [
 const SCREENS = [
   ['today', async (p) => p.goto(BASE + '#/today')],
   ['calendar', async (p) => p.goto(BASE + '#/calendar')],
+  ['a-venir', async (p) => p.goto(BASE + '#/calendar/upcoming')],
   ['projects', async (p) => p.goto(BASE + '#/projects')],
   ['budget', async (p) => p.goto(BASE + '#/budget')],
   ['budget-revenus', async (p) => (await p.goto(BASE + '#/budget'), p.getByRole('button', { name: 'Revenus', exact: true }).click())],
@@ -33,7 +34,7 @@ const SCREENS = [
   ['rituel-souvenir', async (p) => (await p.goto(BASE + '#/today'), await p.getByTestId('evening-ritual-open').click(), p.getByTestId('ritual-next').click())],
   // À 21 h, sans essentiels choisis, la carte est masquée (règle du 28/11) : on la vérifie avant 15 h.
   ['essentiels', async (p) => (await p.clock.setFixedTime(new Date('2026-11-26T09:00:00+01:00')), await p.goto(BASE + '#/today'), await p.reload(), await p.locator('[data-testid=essentials-pick], [data-testid=essentials-edit]').first().click(), await p.clock.setFixedTime(new Date('2026-11-26T21:00:00+01:00')))],
-  ['sejour-editeur', async (p) => (await p.goto(BASE + '#/calendar'), await p.getByTestId('add-stay').click(), p.getByTestId('multi-day').getByRole('button', { name: '3 jours' }).click())],
+  ['sejour-editeur', async (p) => (await p.goto(BASE + '#/calendar/upcoming'), await p.getByTestId('add-stay').click(), p.getByTestId('stay-title').fill('Lisbonne'))],
   ['nouveau-revenu', async (p) => (await p.goto(BASE + '#/budget'), await p.getByRole('button', { name: 'Revenus', exact: true }).click(), p.locator('button.btn-primary:has-text("Revenu")').first().click())],
 ];
 mkdirSync('e2e/shots/layout', { recursive: true });

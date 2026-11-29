@@ -69,7 +69,7 @@ export function TaskItem({
       data-testid="task-item"
     >
       {isEvent ? (
-        <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${done ? 'bg-rasp text-white' : 'bg-blush text-plum'}`}>
+        <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${done ? 'bg-rasp text-onaccent' : 'bg-blush text-plum'}`}>
           {done ? <Check size={13} strokeWidth={3} /> : closedOther ? <X size={13} /> : <Clock size={13} />}
         </span>
       ) : closedOther ? (
@@ -81,7 +81,7 @@ export function TaskItem({
           onClick={toggle}
           aria-label={done ? 'Marquer comme non faite' : 'Marquer comme faite'}
           className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center relative rounded-full border-2 after:absolute after:-inset-2.5 after:content-[''] transition ${
-            done ? 'anim-pop border-rasp bg-rasp text-white' : 'hover:bg-[var(--p2)]'
+            done ? 'anim-pop border-rasp bg-rasp text-onaccent' : 'hover:bg-[var(--p2)]'
           }`}
           style={done ? undefined : { borderColor: 'var(--p)' }}
         >
@@ -139,7 +139,7 @@ export function TaskItem({
             {sub && (
               <button
                 type="button"
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium transition ${showSub ? 'bg-plum text-white' : 'bg-blush text-plum'}`}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium transition ${showSub ? 'bg-plum text-onaccent' : 'bg-blush text-plum'}`}
                 onClick={(e) => (e.stopPropagation(), setShowSub((v) => !v))}
                 aria-expanded={showSub}
                 data-testid="subtasks-toggle"
@@ -165,7 +165,7 @@ export function TaskItem({
                   aria-pressed={st.done}
                   data-testid="subtask-item"
                 >
-                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 ${st.done ? 'border-plum bg-plum text-white' : 'border-mauve'}`}>
+                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 ${st.done ? 'border-plum bg-plum text-onaccent' : 'border-mauve'}`}>
                     {st.done && <Check size={12} strokeWidth={3} />}
                   </span>
                   <span className={st.done ? 'text-soft line-through' : ''}>{st.title}</span>

@@ -416,7 +416,7 @@ export function TaskEditor({ task, defaults }: { task?: TaskView; defaults?: Par
                         <button
                           type="button"
                           key={d}
-                          className={`h-9 w-9 rounded-full text-sm font-medium ${on ? 'bg-rasp text-white' : 'bg-card text-plum'}`}
+                          className={`h-9 w-9 rounded-full text-sm font-medium ${on ? 'bg-rasp text-onaccent' : 'bg-card text-plum'}`}
                           onClick={() =>
                             set({
                               recurrence: { ...rec, byWeekday: on ? rec.byWeekday!.filter((x) => x !== d) : [...(rec.byWeekday || []), d] },

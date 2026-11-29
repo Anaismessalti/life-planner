@@ -80,7 +80,9 @@ export function ProjectsPage() {
     <div className="space-y-5">
       <header className="anim-rise flex items-end justify-between gap-3">
         <div>
-          <p className="label">Court, moyen et long terme</p>
+          <button className="label inline-flex items-center gap-1 text-rasp" onClick={() => navigate('calendar', 'upcoming')} data-testid="back-agenda">
+            ‹ Agenda
+          </button>
           <h1 className="h-title text-4xl">Mes projets</h1>
         </div>
         <button className="btn-primary" onClick={() => openEditor({ type: 'project' })}>
@@ -198,7 +200,7 @@ function ProjectDetail({ p, tasks }: { p: Project; tasks: Task[] }) {
               <div key={m.id} className="flex items-center gap-3 rounded-2xl border border-line/70 bg-card px-3 py-2.5 shadow-soft">
                 <button
                   onClick={() => setMs(p.milestones.map((x) => (x.id === m.id ? { ...x, done: !x.done } : x)))}
-                  className={`flex h-6 w-6 items-center justify-center relative rounded-full border-2 after:absolute after:-inset-2.5 after:content-[''] ${m.done ? 'border-rasp bg-rasp text-white' : 'border-mauve'}`}
+                  className={`flex h-6 w-6 items-center justify-center relative rounded-full border-2 after:absolute after:-inset-2.5 after:content-[''] ${m.done ? 'border-rasp bg-rasp text-onaccent' : 'border-mauve'}`}
                   aria-label="Cocher l'étape"
                 >
                   {m.done && <Check size={14} strokeWidth={3} />}

@@ -47,17 +47,19 @@ await page.keyboard.press('Escape');
 // --- Journal allégé ---
 await page.goto(BASE + '#/journal');
 await page.waitForSelector('[data-testid=day-editor]');
-ok('Journal : les prières y sont aussi', await page.getByTestId('tracker-tr-fajr').count());
+ok('Journal : pas de doublon des prières le jour même (elles sont sur Aujourd’hui)', (await page.getByTestId('tracker-tr-fajr').count()) === 0);
 // aujourd'hui n'a pas de détail : la section est pliée
 const hasScoreBefore = await page.getByTestId('score-7').count();
 const y = '2026-11-28';
 await page.getByRole('button', { name: 'Jour précédent' }).click();
 await page.waitForTimeout(300);
-ok('Journal : « Plus de détails » plié par défaut', hasScoreBefore === 0 || (await page.getByTestId('day-more').count()) === 1);
+ok('Journal : les jours passés, on peut corriger ses prières', (await page.getByTestId('group-priere').count()) === 1);
+ok('Journal : HENDAYE visible sans rien ouvrir', (await page.getByTestId('feeling-hendaye').count()) === 1);
+ok('Journal : « Plus de détails » plié par défaut', hasScoreBefore === 0 && (await page.getByTestId('day-more').count()) === 1);
 await page.getByTestId('day-more').click();
 await page.getByTestId('score-7').click();
 await page.waitForTimeout(400);
-ok('Journal : « Plus de détails » ouvre note /10, HENDAYE, sommeil', (await page.getByTestId('feeling-hendaye').count()) === 1 && (await idb('daylogs')).find((l) => l.date === y)?.score === 7);
+ok('Journal : « Plus de détails » ouvre note /10, états, gratitude', (await page.getByTestId('feelings').count()) === 1 && (await page.getByTestId('fmj-count').count()) === 1 && (await idb('daylogs')).find((l) => l.date === y)?.score === 7);
 await shot('journal');
 
 // --- Courses ---
@@ -66,17 +68,25 @@ await page.waitForSelector('[data-testid=groceries]');
 const names = (await idb('groceries')).map((g) => g.name);
 ok('Courses : liste préremplie', names.length > 60, `${names.length} articles`);
 ok('Courses : pas de porc, ni de conserves hors thon et haricots verts', !names.some((n) => /porc|jambon|lardon|bacon|saucisson|chorizo/i.test(n)) && names.filter((n) => /bo[iî]te|conserve/i.test(n)).sort().join('|') === 'Haricots verts en boîte|Thon en boîte');
-await page.getByTestId('grocery-gr-bananes').click();
+ok('Courses : la liste d’abord (vide), les habituels à part', (await page.getByTestId('grocery-row').count()) === 0 && (await page.getByTestId('grocery-catalog').count()) === 0);
+await page.getByTestId('grocery-new').fill('ban');
+await page.getByTestId('suggest-gr-bananes').click();
+await page.getByTestId('groceries-catalog').click();
 await page.getByTestId('grocery-gr-poulet').click();
+await page.getByTestId('catalog-close').click();
 await page.getByTestId('grocery-new').fill('Bougies parfumées');
 await page.getByTestId('grocery-add').click();
 await page.waitForTimeout(400);
-ok('Courses : cocher envoie dans « À acheter »', (await page.getByTestId('grocery-row').count()) === 3);
+ok('Courses : en tapant « ban », Bananes proposé ; habituels et article libre ajoutés', (await page.getByTestId('grocery-row').count()) === 3);
 await page.getByTestId('grocery-row').first().click();
+await page.getByTestId('groceries-amount').fill('42,50');
 await page.waitForTimeout(300);
 await page.getByTestId('groceries-finish').click();
-await page.waitForTimeout(400);
+await page.waitForTimeout(600);
 ok('Courses : « Courses faites » retire ce qui est dans le panier', (await page.getByTestId('grocery-row').count()) === 2);
+const exp = (await idb('expenses')).filter((e) => !e.deleted && e.journal?.trackerId === 'tr-courses');
+const clog = (await idb('daylogs')).find((l) => l.date === '2026-11-29');
+ok('Courses : une seule dépense de 42,50 € et l’activité « Courses » au journal', exp.length === 1 && exp[0].amount === 42.5 && clog?.items.filter((i) => i.trackerId === 'tr-courses').length === 1, JSON.stringify(exp.map((e) => e.amount)));
 await shot('courses');
 
 // --- Films & livres ---
@@ -116,7 +126,7 @@ await shot('thoughts');
 // --- Mise en page : rien ne dépasse sur un petit iPhone ---
 const small = await browser.newContext({ ...devices['iPhone SE'], locale: 'fr-FR', timezoneId: 'Europe/Paris' });
 const p2 = await small.newPage();
-for (const h of ['#/notes', '#/notes/courses', '#/notes/films', '#/notes/thoughts', '#/today']) {
+for (const h of ['#/notes', '#/notes/notes', '#/notes/films', '#/notes/thoughts', '#/today', '#/calendar/upcoming', '#/budget']) {
   await p2.goto(BASE + h);
   await p2.waitForTimeout(700);
   const over = await p2.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

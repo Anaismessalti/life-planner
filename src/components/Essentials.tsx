@@ -105,7 +105,7 @@ function EssentialsPicker({ today, log, candidates, onClose }: { today: ISODate;
                 aria-pressed={on}
                 data-testid="essential-option"
               >
-                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? 'border-plum bg-plum text-white' : 'border-mauve'}`}>{on && <Star size={12} fill="currentColor" />}</span>
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? 'border-plum bg-plum text-onaccent' : 'border-mauve'}`}>{on && <Star size={12} fill="currentColor" />}</span>
                 <span className="min-w-0 flex-1 truncate">{t.title}</span>
                 <span className="prio-pill shrink-0 text-[11px]">
                   <span className="prio-dot" />

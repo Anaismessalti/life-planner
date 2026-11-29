@@ -13,13 +13,13 @@ describe('Revue du dimanche', () => {
     expect(reviewWeek('2026-11-27')).toEqual({ from: '2026-11-16', to: '2026-11-22' });
   });
 
-  it('proposée le dimanche dès 10 h et le lundi, plus une fois faite', () => {
+  it('« Organiser ma semaine » : le dimanche dès midi, jamais le lundi matin, plus une fois faite', () => {
     const logs = [L('2026-11-25', { mood: 4 })];
-    expect(reviewDue('2026-11-29', 9, logs)).toBe(false);
-    expect(reviewDue('2026-11-29', 10, logs)).toBe(true);
-    expect(reviewDue('2026-11-30', 8, logs)).toBe(true);
+    expect(reviewDue('2026-11-29', 11, logs)).toBe(false);
+    expect(reviewDue('2026-11-29', 12, logs)).toBe(true);
+    expect(reviewDue('2026-11-30', 8, logs)).toBe(false);
     expect(reviewDue('2026-12-01', 8, logs)).toBe(false);
-    expect(reviewDue('2026-11-30', 8, [...logs, L('2026-11-29', { review: { doneAt: 1 } })])).toBe(false);
+    expect(reviewDue('2026-11-29', 18, [...logs, L('2026-11-29', { review: { doneAt: 1 } })])).toBe(false);
     expect(reviewDue('2026-11-29', 12, [])).toBe(false); // semaine vide : rien à revoir
   });
 

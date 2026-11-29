@@ -9,6 +9,7 @@ export type EditorReq =
   | { type: 'income'; id?: string }
   | { type: 'fixed'; id?: string }
   | { type: 'note'; id?: string; link?: boolean }
+  | { type: 'stay'; start?: ISODate }
   | { type: 'quick' };
 
 let current: EditorReq | null = null;

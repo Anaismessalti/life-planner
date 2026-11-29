@@ -104,7 +104,7 @@ export function MonthPicker({ value, onChange, placeholder = 'Choisir un mois', 
                 <button
                   type="button"
                   key={m}
-                  className={`rounded-xl py-2.5 text-sm ${v === value ? 'bg-rasp font-semibold text-white' : 'text-ink hover:bg-blush'}`}
+                  className={`rounded-xl py-2.5 text-sm ${v === value ? 'bg-rasp font-semibold text-onaccent' : 'text-ink hover:bg-blush'}`}
                   onClick={() => {
                     onChange(v);
                     setOpen(false);

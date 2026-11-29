@@ -60,14 +60,14 @@ export function PrayerCard({ today, log }: { today: ISODate; log?: DayLog }) {
             <button
               key={p.key}
               onClick={() => toggle(p.tracker)}
-              className={`flex min-w-0 flex-col items-center gap-0.5 rounded-2xl px-0.5 py-2 transition active:scale-95 ${on ? 'text-white shadow-soft' : now ? 'bg-blush ring-2 ring-rasp/50' : 'bg-blush/50'}`}
-              style={on ? { background: 'linear-gradient(135deg, rgb(var(--c-rasp)), rgb(var(--c-plum)))' } : undefined}
+              className={`flex min-w-0 flex-col items-center gap-0.5 rounded-2xl px-0.5 py-2 transition active:scale-95 ${on ? 'text-onaccent' : now ? 'bg-blush ring-2 ring-rasp/50' : 'bg-blush/50'}`}
+              style={on ? { background: 'rgb(var(--c-rasp))' } : undefined}
               aria-pressed={on}
               aria-label={`${p.name}, ${times[p.key]}${on ? ', faite' : ''}`}
               data-testid={`prayer-${p.key}`}
             >
               <span className={`max-w-full truncate text-[12px] font-semibold min-[380px]:text-[13px] ${on ? '' : 'text-plum'}`}>{p.name}</span>
-              <span className={`text-[11px] tabular-nums ${on ? 'text-white/85' : 'text-soft'}`}>{times[p.key]}</span>
+              <span className={`text-[11px] tabular-nums ${on ? 'opacity-85' : 'text-soft'}`}>{times[p.key]}</span>
             </button>
           );
         })}

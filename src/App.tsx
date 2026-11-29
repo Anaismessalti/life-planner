@@ -1,7 +1,8 @@
-import { BookHeart, CalendarDays, FolderHeart, Plus, Settings as Cog, StickyNote, Sun, Wallet, type LucideIcon } from 'lucide-react';
+import { BookHeart, CalendarDays, NotebookTabs, Plus, Settings as Cog, Sun, type LucideIcon } from 'lucide-react';
 import { Suspense, lazy, useEffect, useSyncExternalStore, type ComponentType } from 'react';
 import { QuickAdd } from './components/QuickAdd';
 import { TaskEditor } from './components/TaskEditor';
+import { StayEditor } from './components/StayEditor';
 import { ErrorBoundary, Toasts } from './components/ui';
 import { syncStore } from './lib/sync/engine';
 import { navigate, openEditor, useEditor, useRoute, type Route } from './lib/ui-store';
@@ -42,15 +43,19 @@ const NoteEditor = lazyNamed(notes, 'NoteEditor');
 const ProjectsPage = lazyNamed(projects, 'ProjectsPage');
 const ProjectEditor = lazyNamed(projects, 'ProjectEditor');
 
-const NAV: { route: Route; label: string; icon: LucideIcon }[] = [
+/** Quatre rubriques (29/11/2026). Projets vit dans l'Agenda, Budget dans le Carnet, Paramètres derrière l'engrenage. */
+const NAV: { route: Route; label: string; icon: LucideIcon; also?: Route[] }[] = [
   { route: 'today', label: "Aujourd'hui", icon: Sun },
-  { route: 'calendar', label: 'Calendrier', icon: CalendarDays },
-  { route: 'projects', label: 'Projets', icon: FolderHeart },
-  { route: 'budget', label: 'Budget', icon: Wallet },
-  { route: 'notes', label: 'Notes', icon: StickyNote },
+  {
+    route: 'calendar',
+    label: 'Agenda',
+    icon: CalendarDays,
+    also: ['projects'],
+  },
   { route: 'journal', label: 'Journal', icon: BookHeart },
-  { route: 'settings', label: 'Paramètres', icon: Cog },
+  { route: 'notes', label: 'Carnet', icon: NotebookTabs, also: ['budget'] },
 ];
+const isActive = (n: (typeof NAV)[number], r: Route) => n.route === r || !!n.also?.includes(r);
 
 function Editors() {
   const e = useEditor();
@@ -58,6 +63,8 @@ function Editors() {
   switch (e.type) {
     case 'quick':
       return <QuickAdd />;
+    case 'stay':
+      return <StayEditor start={e.start} />;
     case 'task':
       return <TaskEditor key={e.task?.id || 'new'} task={e.task} defaults={e.defaults} />;
     case 'project':
@@ -99,7 +106,15 @@ export function App() {
     return () => window.removeEventListener('keydown', k);
   }, []);
 
-  const Page = { today: TodayPage, calendar: CalendarPage, projects: ProjectsPage, budget: BudgetPage, notes: NotesPage, journal: JournalPage, settings: SettingsPage }[route];
+  const Page = {
+    today: TodayPage,
+    calendar: CalendarPage,
+    projects: ProjectsPage,
+    budget: BudgetPage,
+    notes: NotesPage,
+    journal: JournalPage,
+    settings: SettingsPage,
+  }[route];
 
   return (
     <div className="bg-app min-h-full">
@@ -116,14 +131,15 @@ export function App() {
           <Plus size={18} /> Ajouter
         </button>
         <nav className="space-y-1">
-          {NAV.map(({ route: r, label, icon: I }) => (
+          {[...NAV, { route: 'settings' as Route, label: 'Paramètres', icon: Cog }].map((n) => (
             <button
-              key={r}
-              onClick={() => navigate(r)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${route === r ? 'bg-card text-rasp shadow-soft' : 'text-plum/80 hover:bg-blush/60'}`}
-              aria-current={route === r ? 'page' : undefined}
+              key={n.route}
+              onClick={() => navigate(n.route)}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive(n, route) ? 'bg-card text-rasp ring-1 ring-line' : 'text-plum/80 hover:bg-blush/60'}`}
+              aria-current={isActive(n, route) ? 'page' : undefined}
+              data-testid={`tab-${n.route}`}
             >
-              <I size={18} strokeWidth={1.75} /> {label}
+              <n.icon size={18} strokeWidth={1.75} /> {n.label}
             </button>
           ))}
         </nav>
@@ -142,23 +158,23 @@ export function App() {
 
       {/* Barre inférieure : iPhone (3 rubriques, le bouton +, 3 rubriques : parfaitement centré) */}
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-cream/85 backdrop-blur-xl md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-7 items-stretch">
-          {NAV.slice(0, 3).map((n) => (
-            <TabButton key={n.route} {...n} active={route === n.route} />
+        <div className="mx-auto grid max-w-md grid-cols-5 items-stretch">
+          {NAV.slice(0, 2).map((n) => (
+            <TabButton key={n.route} {...n} active={isActive(n, route)} />
           ))}
           <div className="flex justify-center">
             <button
               onClick={() => openEditor({ type: 'quick' })}
-              className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lift transition active:scale-90"
-              style={{ background: 'linear-gradient(135deg, rgb(var(--c-rasp)), rgb(var(--c-plum)))' }}
+              className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full text-onaccent shadow-lift transition active:scale-90"
+              style={{ background: 'rgb(var(--c-rasp))' }}
               aria-label="Ajouter"
               data-testid="fab"
             >
               <Plus size={28} />
             </button>
           </div>
-          {NAV.slice(3, 6).map((n) => (
-            <TabButton key={n.route} {...n} active={route === n.route} />
+          {NAV.slice(2, 4).map((n) => (
+            <TabButton key={n.route} {...n} active={isActive(n, route)} />
           ))}
         </div>
       </nav>
@@ -177,10 +193,11 @@ function TabButton({ route, label, icon: I, active }: { route: Route; label: str
   return (
     <button
       onClick={() => navigate(route)}
-      className={`flex min-w-0 flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium tracking-tight ${active ? 'text-rasp' : 'text-plum/60'}`}
+      className={`flex min-w-0 flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-medium tracking-tight ${active ? 'text-rasp' : 'text-ink/70'}`}
       aria-current={active ? 'page' : undefined}
+      data-testid={`tab-${route}`}
     >
-      <I size={21} strokeWidth={active ? 2 : 1.6} />
+      <I size={22} strokeWidth={active ? 2.2 : 1.6} />
       <span className="max-w-full truncate">{label}</span>
     </button>
   );

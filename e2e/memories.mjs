@@ -78,8 +78,8 @@ ok('Rituel : humeur et moment fort gardés', db.log?.mood === 4 && db.log?.highl
 ok('Pas de défilement horizontal', await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 await page.screenshot({ path: 'e2e/shots/iphone-today-memories.png', fullPage: true });
 
-// Revue du dimanche (29 novembre, 11 h)
-await page.clock.setSystemTime(new Date('2026-11-29T11:00:00+01:00'));
+// Organiser ma semaine (dimanche 29 novembre, 14 h)
+await page.clock.setSystemTime(new Date('2026-11-29T14:00:00+01:00'));
 await page.goto(BASE + '#/today');
 await page.reload();
 await page.waitForTimeout(800);

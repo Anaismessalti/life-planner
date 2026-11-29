@@ -164,7 +164,7 @@ function ListManager({ table, title, withKind, withGroup, kindFilter }: { table:
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {ICON_NAMES.map((ic) => (
-                    <button key={ic} className={`flex h-8 w-8 items-center justify-center rounded-lg ${c.icon === ic ? 'bg-rasp text-white' : 'text-plum hover:bg-blush'}`} onClick={() => update(table, c.id, { icon: ic } as any)} aria-label={ic}>
+                    <button key={ic} className={`flex h-8 w-8 items-center justify-center rounded-lg ${c.icon === ic ? 'bg-rasp text-onaccent' : 'text-plum hover:bg-blush'}`} onClick={() => update(table, c.id, { icon: ic } as any)} aria-label={ic}>
                       <Icon name={ic} size={15} />
                     </button>
                   ))}

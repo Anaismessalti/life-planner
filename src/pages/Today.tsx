@@ -8,20 +8,19 @@ import { EssentialsCard, essentialsOf } from '../components/Essentials';
 import { ReviewCard, WeeklyReview, weekFocus } from '../components/WeeklyReview';
 import { reviewDue } from '../lib/weekly';
 import { DayAgenda, PaymentsList, TaskList, type DayCtx } from '../components/DayViews';
-import { FmjNudge, HabitsWeek } from '../components/TodayJournal';
+import { HabitsWeek } from '../components/TodayJournal';
 import { PrayerCard } from '../components/Prayers';
 import { TaskItem } from '../components/TaskItem';
-import { Ring, Section, toast } from '../components/ui';
+import { Section, toast } from '../components/ui';
 import type { DayLog, Task } from '../db/types';
 import { setOutcome } from '../lib/agenda';
 import { addDays, capitalize, fmt, monthOf, relativeDay } from '../lib/dates';
 import { eur, financeOccurrencesIn, monthSummary, togglePayment } from '../lib/finance';
 import { useAllTasks, useCategoryMap, useFinance, useProjects, useToday } from '../lib/hooks';
-import { MOODS, moodWord } from '../lib/journal';
 import { quoteOfDay } from '../lib/quotes';
 import { dayProgress, expandTasks, isOpen, needsOutcome, type TaskView } from '../lib/tasks';
 import { navigate, openEditor } from '../lib/ui-store';
-import { MoodPicker, useDayLogs, useTrackers } from './Journal';
+import { useDayLogs, useTrackers } from './Journal';
 
 /** Au-delà, la journée est irréaliste : on le dit, sans dramatiser. */
 const MUST_MAX = 3;
@@ -98,12 +97,6 @@ export function TodayPage() {
   const showReview = reviewDue(today, now.getHours(), logs as DayLog[]);
   const essentialIds = new Set(essentialsOf(todayLog, day).map((t) => t.id));
   const trackerName = (id: string) => trackers.find((t) => t.id === id)?.name;
-  const journal = (
-    <div key="journal" className="space-y-3">
-      {evening && <EveningCard today={today} log={todayLog} onOpen={() => setRitual(true)} />}
-      <JournalBlock today={today} log={todayLog} evening={evening} />
-    </div>
-  );
 
   return (
     <div className="space-y-6">
@@ -119,21 +112,19 @@ export function TodayPage() {
         </button>
       </header>
 
-      <div className="anim-rise card flex items-center gap-4 p-4" data-testid="today-summary">
-        <Ring value={progress.pct} />
-        <div className="min-w-0">
-          <div className="font-serif text-2xl font-semibold leading-tight text-plum">{summary}</div>
-          <div className="mt-0.5 text-sm text-soft">
-            {nextEvent ? (
-              <>
-                Prochain rendez-vous à {nextEvent.time} · <span className="text-ink">{nextEvent.title}</span>
-              </>
-            ) : day.some((t) => t.kind === 'event') ? (
-              'Plus de rendez-vous aujourd’hui'
-            ) : (
-              'Aucun rendez-vous aujourd’hui'
-            )}
-          </div>
+      {/* Le seul bloc sombre de l'écran : ce qui compte maintenant, en une phrase. */}
+      <div className="anim-rise card-hero px-5 py-4" data-testid="today-summary">
+        <div className="font-serif text-[26px] font-semibold leading-tight">{summary}</div>
+        <div className="mt-1 text-sm text-misty dark:text-onhero/75">
+          {nextEvent ? (
+            <>
+              Prochain rendez-vous à {nextEvent.time} · <span className="font-medium">{nextEvent.title}</span>
+            </>
+          ) : day.some((t) => t.kind === 'event') ? (
+            'Plus de rendez-vous aujourd’hui'
+          ) : (
+            'Aucun rendez-vous aujourd’hui'
+          )}
         </div>
       </div>
 
@@ -147,7 +138,8 @@ export function TodayPage() {
 
       <PrayerCard today={today} log={todayLog} />
 
-      {evening && journal}
+      {/* Un seul rituel, le soir : humeur, une phrase, HENDAYE si besoin, demain. */}
+      {evening && <EveningCard today={today} log={todayLog} onOpen={() => setRitual(true)} />}
 
       <EssentialsCard today={today} log={todayLog} day={day} ctx={ctx} morning={now.getHours() < 12} late={now.getHours() >= 15} />
 
@@ -195,11 +187,9 @@ export function TodayPage() {
         <DayAgenda tasks={day.filter((t) => !needsOutcome(t, today, nowMin) && !essentialIds.has(t.id))} ctx={ctx} empty="Rien de prévu aujourd’hui. Profite, ou ajoute ce qui te trotte dans la tête." />
       </Section>
 
-      <OnThisDay logs={logs as DayLog[]} today={today} trackerName={trackerName} />
-
       <HabitsWeek today={today} logs={logs as DayLog[]} trackers={trackers} />
 
-      {tomorrow.length > 0 && (
+      {evening && tomorrow.length > 0 && (
         <Section title="Demain">
           <TaskList tasks={tomorrow} ctx={ctx} />
         </Section>
@@ -238,38 +228,10 @@ export function TodayPage() {
         </button>
       )}
 
-      {!evening && journal}
+      <OnThisDay logs={logs as DayLog[]} today={today} trackerName={trackerName} />
       {reviewing && <WeeklyReview today={today} logs={logs as DayLog[]} all={all} trackers={trackers} onClose={() => setReviewing(false)} />}
       {ritual && <EveningRitual today={today} log={todayLog} allTasks={all} onClose={() => setRitual(false)} />}
     </div>
-  );
-}
-
-/** Le journal du jour : humeur, note, rituel du matin ou du soir. */
-const moodDay = (label: string) => moodWord(label, 'day');
-
-function JournalBlock({ today, log, evening }: { today: string; log?: DayLog; evening: boolean }) {
-  // Le soir, le rituel « Fermer ma journée » pose déjà l'humeur (et sa carte résume la journée une fois fermée) : pas de doublon.
-  if (evening) return <FmjNudge date={today} log={log} />;
-  return (
-    <Section
-      title="Mon journal"
-      action={
-        <button className="btn-soft py-1.5 text-xs" onClick={() => navigate('journal', today)}>
-          {log?.items.length ? `${log.items.length} activité${log.items.length > 1 ? 's' : ''} notée${log.items.length > 1 ? 's' : ''}` : 'Ouvrir'}
-        </button>
-      }
-    >
-      <div className="card space-y-3 p-3" data-testid="today-journal">
-        <MoodPicker date={today} value={log?.mood} size="sm" />
-        {log?.mood ? (
-          <button className="w-full text-center text-xs text-rasp" onClick={() => navigate('journal', today)}>
-            <span className="font-serif text-sm italic">{moodDay(MOODS[log.mood - 1].label)}</span> · ajouter ce que j’ai fait
-          </button>
-        ) : null}
-      </div>
-      <FmjNudge date={today} log={log} />
-    </Section>
   );
 }
 

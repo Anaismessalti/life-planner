@@ -3,28 +3,47 @@
 @tailwind utilities;
 
 :root {
-  --c-rasp: 168 50 120;   /* #A83278 */
-  --c-plum: 129 38 93;    /* #81265D */
-  --c-mauve: 199 160 201; /* #C7A0C9 */
-  --c-blush: 245 223 236; /* #F5DFEC */
-  --c-cream: 255 248 252; /* #FFF8FC */
-  --c-ink: 56 35 50;      /* #382332 */
-  --c-soft: 122 92 113;   /* texte secondaire, contraste AA sur blanc rosé */
+  /* Palette « Prune & Sakura » (29/11/2026) : crème + chocolat + framboise profonde, sauge et lilas en face. */
+  --c-rasp: 155 44 110;   /* #9B2C6E accent principal (blanc dessus 7:1) */
+  --c-plum: 126 34 89;    /* #7E2259 titres (8,4:1 sur crème) */
+  --c-mauve: 198 154 198; /* #C69AC6 lilas */
+  --c-blush: 251 233 239; /* #FBE9EF teinte rose des boutons doux */
+  --c-cream: 244 243 235; /* #F4F3EB fond crème */
+  --c-ink: 68 48 37;      /* #443025 chocolat, texte (11:1) */
+  --c-soft: 127 88 54;    /* #7F5836 aloewood, texte secondaire (5,6:1) */
   --c-card: 255 255 255;
-  --c-line: 240 222 233;
-  --c-shadow: 129 38 93;
+  --c-line: 217 207 194;  /* #D9CFC2 filet visible */
+  --c-sunk: 239 231 218;  /* #EFE7DA zones enfoncées (onglets) */
+  --c-hero: 68 48 37;     /* bloc sombre chocolat, un par écran */
+  --c-onhero: 244 243 235;
+  --c-misty: 242 207 202; /* #F2CFCA rose brumeux */
+  --c-sakura: 236 156 157;/* #EC9C9D */
+  --c-sage: 148 167 96;   /* #94A760 fait, payé */
+  --c-sageink: 79 94 42;  /* #4F5E2A texte sauge (6,4:1) */
+  --c-sagetint: 230 235 214;
+  --c-onaccent: 255 255 255;
+  --c-shadow: 68 48 37;
   color-scheme: light;
 }
 .dark {
-  --c-rasp: 232 121 178;
-  --c-plum: 214 150 196;
-  --c-mauve: 150 112 156;
-  --c-blush: 64 38 58;
-  --c-cream: 28 18 26;
-  --c-ink: 248 234 243;
-  --c-soft: 196 168 188;
-  --c-card: 40 27 37;
-  --c-line: 70 48 64;
+  --c-rasp: 241 163 195;  /* #F1A3C3 : le « + » lisible, icône foncée dessus */
+  --c-plum: 233 184 211;
+  --c-mauve: 217 179 217;
+  --c-blush: 62 36 50;
+  --c-cream: 31 20 24;    /* #1F1418 */
+  --c-ink: 244 243 235;
+  --c-soft: 205 182 174;
+  --c-card: 43 30 36;     /* #2B1E24 */
+  --c-line: 58 42 49;
+  --c-sunk: 37 25 30;
+  --c-hero: 242 207 202;  /* en sombre, le bloc héros devient rose brumeux */
+  --c-onhero: 42 20 32;
+  --c-misty: 242 207 202;
+  --c-sakura: 236 156 157;
+  --c-sage: 184 201 138;
+  --c-sageink: 184 201 138;
+  --c-sagetint: 44 50 30;
+  --c-onaccent: 42 20 32;
   --c-shadow: 0 0 0;
   color-scheme: dark;
 }
@@ -38,8 +57,7 @@ body {
 }
 .bg-app {
   background:
-    radial-gradient(1200px 500px at 100% -10%, rgb(var(--c-blush) / 0.9), transparent 60%),
-    radial-gradient(900px 400px at -10% 110%, rgb(var(--c-mauve) / 0.18), transparent 60%),
+    radial-gradient(1000px 420px at 100% -10%, rgb(var(--c-misty) / 0.45), transparent 60%),
     rgb(var(--c-cream));
 }
 input, textarea, select, button { font: inherit; color: inherit; }
@@ -50,21 +68,22 @@ textarea.grow-text { resize: none; overflow: hidden; line-height: 1.5; min-heigh
 .read-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 
 @layer components {
-  .card { @apply bg-card rounded-2xl shadow-soft border border-line/70; }
+  .card { @apply bg-card rounded-2xl border border-line; }
+  .card-hero { @apply rounded-2xl; background: rgb(var(--c-hero)); color: rgb(var(--c-onhero)); }
   .h-title { @apply font-serif font-semibold text-plum tracking-tight; }
   .label { @apply text-xs font-medium uppercase tracking-wider text-soft; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition active:scale-[0.97] disabled:opacity-50; }
-  .btn-primary { @apply btn text-white shadow-lift; background: linear-gradient(135deg, rgb(var(--c-rasp)), rgb(var(--c-plum))); }
+  .btn-primary { @apply btn text-onaccent bg-rasp; }
   .btn-soft { @apply btn bg-blush text-plum hover:bg-blush/70; }
   .btn-ghost { @apply btn text-plum hover:bg-blush/60; }
   .btn-danger { @apply btn bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300; }
   .icon-btn { @apply inline-flex h-10 w-10 items-center justify-center rounded-full text-plum transition hover:bg-blush/70 active:scale-95; }
   .input { @apply w-full rounded-xl border border-line bg-card px-3.5 py-2.5 outline-none transition placeholder:text-soft/60 focus:border-rasp/60 focus:ring-4 focus:ring-rasp/10; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-sm text-ink/80 transition active:scale-95; }
-  .chip-on { @apply border-transparent bg-rasp text-white; }
-  .seg { @apply flex rounded-full bg-blush/70 p-1; }
+  .chip-on { @apply border-transparent bg-rasp text-onaccent; }
+  .seg { @apply flex rounded-full bg-sunk p-1; }
   .seg > button { @apply min-w-0 flex-1 truncate whitespace-nowrap rounded-full px-1.5 py-1.5 text-sm font-medium text-plum/80 transition sm:px-3; }
-  .seg > button[aria-pressed='true'] { @apply bg-card text-plum shadow-soft; }
+  .seg > button[aria-pressed='true'] { @apply bg-card text-plum shadow-soft ring-1 ring-line; }
 }
 
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
@@ -141,12 +160,12 @@ label {
 
 /* Priorités : trois couleurs franches inspirées des rayures cerise, soleil et sakura.
    --p = couleur pleine, --p2 = fond clair, --pt = texte lisible sur --p2. */
-.prio-must   { --p: #A8153F; --p2: #F9D3DB; --pt: #8E0F33; }
-.prio-should { --p: #E9B730; --p2: #FCEFC0; --pt: #6B4A0E; }
-.prio-could  { --p: #D88A8C; --p2: #F6DCDD; --pt: #7F5836; }
-.dark .prio-must   { --p: #E04D74; --p2: #4A1626; --pt: #FFC2D1; }
+.prio-must   { --p: #A3123F; --p2: #F9D6DE; --pt: #8C0F36; }
+.prio-should { --p: #E0A526; --p2: #FBEBC4; --pt: #5F420A; }
+.prio-could  { --p: #9A6A9A; --p2: #EEDDEE; --pt: #5E365E; }
+.dark .prio-must   { --p: #FF8FAE; --p2: #4A1626; --pt: #FFD0DC; }
 .dark .prio-should { --p: #F2C94C; --p2: #43360F; --pt: #FCE7A3; }
-.dark .prio-could  { --p: #E7A3A4; --p2: #45292B; --pt: #F6D0D1; }
+.dark .prio-could  { --p: #C9A3E0; --p2: #3E2A3E; --pt: #EBD2EB; }
 @layer components {
   .prio-pill { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; background: var(--p2); color: var(--pt); }
   .prio-dot { @apply inline-block h-2 w-2 shrink-0 rounded-full; background: var(--p); }

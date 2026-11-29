@@ -67,7 +67,7 @@ const targets = [
   ['ipad', { ...devices['iPad (gen 7)'] }],
   ['mac', { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }],
 ];
-const pages = ['today', 'calendar', 'projects', 'budget', 'notes', 'journal', 'settings'];
+const pages = ['today', 'calendar', 'calendar/upcoming', 'journal', 'notes/courses', 'budget', 'notes/films'];
 const errors = [];
 for (const [name, dev] of targets) {
   for (const dark of [false, true]) {
@@ -86,7 +86,7 @@ await page.getByTestId('restore-go').click(); // confirmation avant de remplacer
       await page.goto(BASE + '#/' + p);
       if (dark) await page.reload();
       await page.waitForTimeout(500);
-      await page.screenshot({ path: `e2e/shots/${name}${dark ? '-dark' : ''}-${p}.png`, fullPage: name === 'iphone' && !dark });
+      await page.screenshot({ path: `e2e/shots/${name}${dark ? '-dark' : ''}-${p.replace('/', '-')}.png`, fullPage: name === 'iphone' && !dark });
       if (dark && p === 'budget') break;
     }
     if (!dark) {

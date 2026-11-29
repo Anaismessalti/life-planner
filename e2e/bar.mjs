@@ -14,9 +14,9 @@ for (const [n, d] of [['se', devices['iPhone SE']], ['13', devices['iPhone 13']]
   await p.screenshot({ path: `/home/user/life-planner/e2e/shots/bar-${n}.png` });
   await p.keyboard.press('Enter');
   await p.waitForTimeout(300);
-  await p.locator('nav button:visible', { hasText: 'Calendrier' }).click();
-  await p.getByTestId('month-day-2026-11-27').click();
-  console.log('rdv vendredi:', await p.locator('[data-testid=task-item]:has-text("Entretien avec Christian") >> text=10:00').count());
+  await p.locator('nav button:visible', { hasText: 'Agenda' }).click();
+  await p.waitForTimeout(300);
+  console.log('rdv dans la semaine:', await p.locator('[data-testid=week-day]:has-text("Entretien avec Christian")').count());
   await c.close();
 }
 await b.close();

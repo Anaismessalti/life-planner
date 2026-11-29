@@ -13,7 +13,7 @@ import { GROUP_LABEL, GROUP_ORDER, MOODS } from '../lib/journal';
 import { FEELINGS, FEELING_BY_ID, FEELING_ZONES, FORMS, formOf, setJournalExpense, zoneOf, type FeelingZone } from '../lib/lifeforms';
 import { FiveMinuteCard, SleepCard } from './JournalWell';
 import { DayMemoryFields } from '../components/Memories';
-import { eveningDone, morningDone } from '../lib/wellbeing';
+import { eveningDone, fmjFilled, morningDone } from '../lib/wellbeing';
 import { navigate, useRoute } from '../lib/ui-store';
 
 // Les statistiques (le plus gros morceau) se chargent seulement quand on ouvre « Mes stats ».
@@ -39,7 +39,13 @@ export async function addContact(name: string, kind: Contact['kind'], existing: 
   const dup = existing.find((c) => c.kind === kind && c.name.toLowerCase() === clean.toLowerCase());
   if (dup) return dup;
   const order = Math.max(0, ...existing.map((c) => c.order)) + 1;
-  return create<Contact>('contacts', { name: clean, kind, icon: kind === 'place' ? 'martini' : 'users', color: COLORS[order % COLORS.length], order } as any);
+  return create<Contact>('contacts', {
+    name: clean,
+    kind,
+    icon: kind === 'place' ? 'martini' : 'users',
+    color: COLORS[order % COLORS.length],
+    order,
+  } as any);
 }
 
 /**
@@ -53,7 +59,16 @@ export function saveLog(date: ISODate, patch: Partial<DayLog> | ((cur: DayLog) =
       // Lecture et écriture dans la même transaction : une synchronisation ne peut pas se glisser entre les deux.
       await db.transaction('rw', db.daylogs, db.outbox, async () => {
         const found = await db.daylogs.get(date);
-        const cur: DayLog = found && !found.deleted ? found : ({ id: date, date, items: [], createdAt: 0, updatedAt: 0 } as DayLog);
+        const cur: DayLog =
+          found && !found.deleted
+            ? found
+            : ({
+                id: date,
+                date,
+                items: [],
+                createdAt: 0,
+                updatedAt: 0,
+              } as DayLog);
         const p = typeof patch === 'function' ? patch(cur) : patch;
         if (!Object.keys(p).length) return;
         if (!found) {
@@ -61,7 +76,11 @@ export function saveLog(date: ISODate, patch: Partial<DayLog> | ((cur: DayLog) =
           // ne doit jamais effacer les activités notées sur un autre appareil.
           await create<DayLog>('daylogs', { id: date, date, items: [], ...p } as any, { fresh: Object.keys(p), baseTs: 1 });
         } else if (found.deleted) {
-          await update<DayLog>('daylogs', date, { items: [], ...p, deleted: undefined } as Partial<DayLog>);
+          await update<DayLog>('daylogs', date, {
+            items: [],
+            ...p,
+            deleted: undefined,
+          } as Partial<DayLog>);
         } else {
           // Seulement ce qui change : le reste de la journée garde ses horodatages.
           await update<DayLog>('daylogs', date, p);
@@ -108,7 +127,9 @@ export function MoodPicker({ date, value, size = 'md' }: { date: ISODate; value?
   return (
     <div
       className="rounded-3xl px-3.5 pb-3 pt-3 transition-colors duration-500"
-      style={{ background: sel ? `linear-gradient(135deg, ${sel.color}2e, ${sel.color}0f 70%)` : 'rgba(199,160,201,0.10)' }}
+      style={{
+        background: sel ? `linear-gradient(135deg, ${sel.color}2e, ${sel.color}0f 70%)` : 'rgba(199,160,201,0.10)',
+      }}
       data-testid="mood-picker"
     >
       <div className="flex items-baseline justify-between gap-3">
@@ -127,7 +148,10 @@ export function MoodPicker({ date, value, size = 'md' }: { date: ISODate; value?
       <div
         ref={ribbon}
         className={`relative mt-2 touch-none select-none rounded-full ${sm ? 'h-9' : 'h-11'}`}
-        style={{ background: `linear-gradient(90deg, ${MOODS.map((m) => m.color).join(', ')})`, boxShadow: 'inset 0 1px 3px rgba(56,35,50,0.18)' }}
+        style={{
+          background: `linear-gradient(90deg, ${MOODS.map((m) => m.color).join(', ')})`,
+          boxShadow: 'inset 0 1px 3px rgba(56,35,50,0.18)',
+        }}
         role="radiogroup"
         aria-label="Humeur du jour"
         onPointerDown={(e) => {
@@ -138,7 +162,7 @@ export function MoodPicker({ date, value, size = 'md' }: { date: ISODate; value?
         onPointerMove={(e) => {
           if (drag === undefined) return;
           const v = at(e.clientX);
-          if (v !== drag) (moved.current = true), setDrag(v);
+          if (v !== drag) ((moved.current = true), setDrag(v));
         }}
         onPointerUp={(e) => {
           if (drag === undefined) return;
@@ -198,7 +222,7 @@ export function MoodPicker({ date, value, size = 'md' }: { date: ISODate; value?
  * (énergie haute / basse × agréable / difficile) : on touche la zone qui ressemble à sa journée, puis les mots.
  * Toucher un mot une fois = léger, deux = moyen, trois = fort, quatre = retiré.
  */
-export function FeelingsPicker({ date, value }: { date: ISODate; value?: DayLog['feelings'] }) {
+export function FeelingsPicker({ date, value, part = 'all' }: { date: ISODate; value?: DayLog['feelings']; part?: 'all' | 'hendaye' | 'zones' }) {
   const cur = value || [];
   const [zone, setZone] = useState<FeelingZone | null>(() => {
     const first = cur.find((c) => c.id !== 'hendaye');
@@ -210,7 +234,9 @@ export function FeelingsPicker({ date, value }: { date: ISODate; value?: DayLog[
       const f = list.find((x) => x.id === id);
       if (!f) return { feelings: [...list, { id, level: 1 }] };
       if (f.level >= 3) return { feelings: list.filter((x) => x.id !== id) };
-      return { feelings: list.map((x) => (x.id === id ? { ...x, level: x.level + 1 } : x)) };
+      return {
+        feelings: list.map((x) => (x.id === id ? { ...x, level: x.level + 1 } : x)),
+      };
     });
   const dots = (level: number, cls = 'bg-white') => (
     <span className="flex gap-0.5" aria-hidden>
@@ -243,71 +269,83 @@ export function FeelingsPicker({ date, value }: { date: ISODate; value?: DayLog[
   const others = cur.map((c) => FEELING_BY_ID.get(c.id)).filter((f): f is (typeof FEELINGS)[number] => !!f && f.id !== 'hendaye');
   const outside = others.filter((f) => zoneOf(f.id) !== zone);
   return (
-    <div className="space-y-3" data-testid="feelings">
-      <button
-        onClick={() => tap('hendaye')}
-        className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition active:scale-[0.98] ${
-          hend ? 'text-white shadow-lift' : 'border border-dashed border-plum/30 text-plum'
-        }`}
-        style={hend ? { background: 'linear-gradient(120deg, #382332, #81265D 60%, #A83278)' } : undefined}
-        aria-pressed={!!hend}
-        aria-label={`HENDAYE${hend ? `, intensité ${hend.level} sur 3` : ''}`}
-        data-testid="feeling-hendaye"
-      >
-        <span>
-          <span className="block text-[15px] font-semibold tracking-[0.28em]">HENDAYE</span>
-          <span className={`block text-[11px] ${hend ? 'text-white/75' : 'text-soft'}`}>{hend ? `HENDAYE ${HEND_WORD[hend.level]}` : 'lendemain de soirée'}</span>
-        </span>
-        {hend ? dots(hend.level) : null}
-      </button>
-
-      <div>
-        <div className="mb-1 flex justify-between px-1 text-[10px] uppercase tracking-[0.14em] text-soft">
-          <span>agréable</span>
-          <span>difficile</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {FEELING_ZONES.map((z) => {
-            const picked = others.filter((f) => zoneOf(f.id) === z.id);
-            const open = zone === z.id;
-            return (
-              <button
-                key={z.id}
-                onClick={() => setZone(open ? null : z.id)}
-                className={`relative min-h-[76px] rounded-2xl p-3 text-left transition active:scale-[0.98] ${open ? 'shadow-lift ring-2 ring-white/80' : ''}`}
-                style={{ background: `linear-gradient(135deg, ${z.from}, ${z.to}${open ? '' : 'bb'})`, color: z.ink }}
-                aria-expanded={open}
-                data-testid={`feelings-zone-${z.id}`}
-              >
-                <span className="block font-serif text-[17px] font-semibold italic leading-tight">{z.label}</span>
-                <span className="mt-0.5 block text-[10px] opacity-80">{z.hint}</span>
-                {picked.length > 0 && (
-                  <span className="mt-1.5 flex flex-wrap gap-1" data-testid={`feelings-zone-${z.id}-count`}>
-                    {picked.map((f) => (
-                      <span key={f.id} className="rounded-full bg-white/70 px-1.5 font-serif text-[11px] italic">
-                        {f.label}
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {zone ? (
-        <div className="flex flex-wrap gap-1.5" data-testid="feelings-words">
-          {FEELINGS.filter((f) => f.id !== 'hendaye' && zoneOf(f.id) === zone).map((f) => chip(f, `feeling-${f.id}`))}
-        </div>
-      ) : (
-        null
+    <div className="space-y-3" data-testid={part === 'hendaye' ? 'feelings-hendaye' : 'feelings'}>
+      {part !== 'zones' && (
+        <button
+          onClick={() => tap('hendaye')}
+          className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition active:scale-[0.98] ${
+            hend ? 'text-white shadow-lift' : 'border border-dashed border-plum/30 text-plum'
+          }`}
+          style={
+            hend
+              ? {
+                  background: 'linear-gradient(120deg, #382332, #81265D 60%, #A83278)',
+                }
+              : undefined
+          }
+          aria-pressed={!!hend}
+          aria-label={`HENDAYE${hend ? `, intensité ${hend.level} sur 3` : ''}`}
+          data-testid="feeling-hendaye"
+        >
+          <span>
+            <span className="block text-[15px] font-semibold tracking-[0.28em]">HENDAYE</span>
+            <span className={`block text-[11px] ${hend ? 'text-white/75' : 'text-soft'}`}>{hend ? `HENDAYE ${HEND_WORD[hend.level]}` : 'lendemain de soirée'}</span>
+          </span>
+          {hend ? dots(hend.level) : null}
+        </button>
       )}
-      {outside.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-2">
-          <span className="text-[11px] text-soft">Aussi aujourd'hui :</span>
-          {outside.map((f) => chip(f, `feeling-on-${f.id}`))}
-        </div>
+      {part !== 'hendaye' && (
+        <>
+          <div>
+            <div className="mb-1 flex justify-between px-1 text-[10px] uppercase tracking-[0.14em] text-soft">
+              <span>agréable</span>
+              <span>difficile</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {FEELING_ZONES.map((z) => {
+                const picked = others.filter((f) => zoneOf(f.id) === z.id);
+                const open = zone === z.id;
+                return (
+                  <button
+                    key={z.id}
+                    onClick={() => setZone(open ? null : z.id)}
+                    className={`relative min-h-[76px] rounded-2xl p-3 text-left transition active:scale-[0.98] ${open ? 'shadow-lift ring-2 ring-white/80' : ''}`}
+                    style={{
+                      background: `linear-gradient(135deg, ${z.from}, ${z.to}${open ? '' : 'bb'})`,
+                      color: z.ink,
+                    }}
+                    aria-expanded={open}
+                    data-testid={`feelings-zone-${z.id}`}
+                  >
+                    <span className="block font-serif text-[17px] font-semibold italic leading-tight">{z.label}</span>
+                    <span className="mt-0.5 block text-[10px] opacity-80">{z.hint}</span>
+                    {picked.length > 0 && (
+                      <span className="mt-1.5 flex flex-wrap gap-1" data-testid={`feelings-zone-${z.id}-count`}>
+                        {picked.map((f) => (
+                          <span key={f.id} className="rounded-full bg-white/70 px-1.5 font-serif text-[11px] italic">
+                            {f.label}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {zone ? (
+            <div className="flex flex-wrap gap-1.5" data-testid="feelings-words">
+              {FEELINGS.filter((f) => f.id !== 'hendaye' && zoneOf(f.id) === zone).map((f) => chip(f, `feeling-${f.id}`))}
+            </div>
+          ) : null}
+          {outside.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-2">
+              <span className="text-[11px] text-soft">Aussi aujourd'hui :</span>
+              {outside.map((f) => chip(f, `feeling-on-${f.id}`))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -340,7 +378,7 @@ export function JournalPage() {
       <header className="anim-rise flex items-start justify-between gap-3">
         <div>
           <p className="label">Mon journal</p>
-          <h1 className="h-title text-4xl">{tab === 'day' ? 'Mes journées' : tab === 'fmj' ? 'Five Minute Journal' : tab === 'read' ? 'Relire' : 'Life Analytics'}</h1>
+          <h1 className="h-title text-4xl">{tab === 'day' ? 'Mes journées' : tab === 'fmj' ? 'Five Minute Journal' : tab === 'read' ? 'Relire' : 'Mes stats'}</h1>
         </div>
         <button className="icon-btn md:hidden" onClick={() => navigate('settings')} aria-label="Paramètres">
           <Cog size={20} />
@@ -351,7 +389,6 @@ export function JournalPage() {
         onChange={setTab}
         options={[
           { value: 'day', label: 'Ma journée' },
-          { value: 'fmj', label: '5 minutes' },
           { value: 'read', label: 'Relire' },
           { value: 'stats', label: 'Mes stats' },
         ]}
@@ -412,7 +449,14 @@ function FmjView({ date, setDate, today, logs }: { date: ISODate; setDate: (d: I
             const m = morningDone(f);
             const e = eveningDone(f);
             return (
-              <button key={d} onClick={() => setDate(d)} disabled={d > today} className={`rounded-xl py-1.5 disabled:opacity-35 ${d === date ? 'bg-blush' : ''}`} data-testid={`fmj-week-${d}`} aria-label={`${fmt(d, 'EEEE d')} : ${m ? 'matin fait' : 'matin vide'}, ${e ? 'soir fait' : 'soir vide'}`}>
+              <button
+                key={d}
+                onClick={() => setDate(d)}
+                disabled={d > today}
+                className={`rounded-xl py-1.5 disabled:opacity-35 ${d === date ? 'bg-blush' : ''}`}
+                data-testid={`fmj-week-${d}`}
+                aria-label={`${fmt(d, 'EEEE d')} : ${m ? 'matin fait' : 'matin vide'}, ${e ? 'soir fait' : 'soir vide'}`}
+              >
                 <div className="text-[10px] uppercase text-soft">{fmt(d, 'EEEEE')}</div>
                 <div className="mt-1 flex justify-center gap-1">
                   <span className={`h-2 w-2 rounded-full ${m ? 'bg-mauve' : 'bg-line'}`} />
@@ -459,7 +503,9 @@ export function ScoreRow({ value, onChange, testid }: { value?: number; onChange
             aria-label={`${v} sur 10`}
             onClick={() => onChange(on ? undefined : v)}
             className={`flex h-9 items-center justify-center rounded-full font-serif text-[15px] font-semibold transition active:scale-90 ${on ? 'text-white shadow-soft' : lit ? 'text-plum' : 'text-soft'}`}
-            style={{ background: on ? 'linear-gradient(140deg,#A83278,#81265D)' : lit ? 'rgb(var(--c-blush))' : 'rgb(var(--c-blush) / 0.4)' }}
+            style={{
+              background: on ? 'linear-gradient(140deg,#A83278,#81265D)' : lit ? 'rgb(var(--c-blush))' : 'rgb(var(--c-blush) / 0.4)',
+            }}
             data-testid={`${testid}-${v}`}
           >
             {v}
@@ -519,12 +565,17 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
       setEditing(t.id);
     } else setEditing(editing === t.id ? null : t.id);
   };
-  const patchItem = (id: string, p: Partial<DayItem>) => saveLog(date, (cur) => ({ items: cur.items.map((i) => (i.trackerId === id ? { ...i, ...p } : i)) }));
+  const patchItem = (id: string, p: Partial<DayItem>) =>
+    saveLog(date, (cur) => ({
+      items: cur.items.map((i) => (i.trackerId === id ? { ...i, ...p } : i)),
+    }));
   const names = useMemo(() => new Map(contacts.map((c) => [c.id, c.name])), [contacts]);
   const removeItem = async (t: Tracker) => {
     const before = items.find((i) => i.trackerId === t.id);
     const spent = amounts.get(t.id);
-    await saveLog(date, (cur) => ({ items: cur.items.filter((i) => i.trackerId !== t.id) }));
+    await saveLog(date, (cur) => ({
+      items: cur.items.filter((i) => i.trackerId !== t.id),
+    }));
     await setJournalExpense(date, t, undefined, undefined, contacts);
     setEditing(null);
     // Retirer par erreur une activité (avec son commentaire et sa dépense) se rattrape d'un geste.
@@ -557,7 +608,17 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
     }
   };
   const photo = useLiveQuery(() => db.photos.get(date), [date]);
-  const hasMore = !!(log?.highlight || log?.title || log?.score || log?.feelings?.length || log?.sleep?.bed || log?.sleep?.wake || log?.sleep?.quality || (photo && !photo.deleted));
+  const hasMore = !!(
+    log?.highlight ||
+    log?.title ||
+    log?.score ||
+    log?.feelings?.some((f) => f.id !== 'hendaye') ||
+    log?.sleep?.bed ||
+    log?.sleep?.wake ||
+    log?.sleep?.quality ||
+    (photo && !photo.deleted) ||
+    (log?.fmj && fmjFilled(log.fmj) > 0)
+  );
   const [moreWanted, setMoreWanted] = useState<boolean>(() => {
     try {
       return localStorage.getItem(MORE_KEY) === '1';
@@ -580,7 +641,13 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
     }
   };
   const countIn = (list: Tracker[]) => list.filter((t) => items.some((i) => i.trackerId === t.id)).length;
-  const groups = GROUP_ORDER.map((g) => ({ g, list: trackers.filter((t) => (t.group || 'autres') === g) })).filter((x) => x.list.length);
+  // Les prières se cochent sur « Aujourd'hui » : pas de doublon ici pour le jour même (on peut corriger les jours passés).
+  const groups = GROUP_ORDER.filter((g) => !(g === 'priere' && date === today))
+    .map((g) => ({
+      g,
+      list: trackers.filter((t) => (t.group || 'autres') === g),
+    }))
+    .filter((x) => x.list.length);
   const filled = items.filter((i) => trackers.some((t) => t.id === i.trackerId)).length;
 
   return (
@@ -612,6 +679,8 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
         <MoodPicker date={date} value={log?.mood} />
       </div>
 
+      <FeelingsPicker date={date} value={log?.feelings} part="hendaye" />
+
       {groups.map(({ g, list }) => (
         <div key={g} className="space-y-2">
           <button className="flex w-full items-center justify-between gap-2 text-left" onClick={() => toggleGroup(g)} aria-expanded={isOpen(g)} data-testid={`group-${g}`}>
@@ -622,24 +691,26 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
             <ChevronDown size={15} className={`text-soft transition ${isOpen(g) ? 'rotate-180' : ''}`} />
           </button>
           <div className="flex flex-wrap gap-2">
-            {list.filter((t) => isOpen(g) || items.some((i) => i.trackerId === t.id)).map((t) => {
-              const it = items.find((i) => i.trackerId === t.id);
-              const sum = it ? itemSummary(it, t, names, amounts.get(t.id), false) : '';
-              return (
-                <button
-                  key={t.id}
-                  className={`chip min-h-[38px] ${it ? 'border-transparent text-white shadow-soft' : ''} ${editing === t.id ? 'ring-2 ring-plum ring-offset-1' : ''}`}
-                  style={it ? { background: t.color } : undefined}
-                  onClick={() => toggle(t)}
-                  aria-pressed={!!it}
-                  data-testid={`tracker-${t.id}`}
-                >
-                  <Icon name={t.icon} size={14} />
-                  {t.name}
-                  {sum && <span className="max-w-[13rem] truncate opacity-90">· {sum}</span>}
-                </button>
-              );
-            })}
+            {list
+              .filter((t) => isOpen(g) || items.some((i) => i.trackerId === t.id))
+              .map((t) => {
+                const it = items.find((i) => i.trackerId === t.id);
+                const sum = it ? itemSummary(it, t, names, amounts.get(t.id), false) : '';
+                return (
+                  <button
+                    key={t.id}
+                    className={`chip min-h-[38px] ${it ? 'border-transparent text-white shadow-soft' : ''} ${editing === t.id ? 'ring-2 ring-plum ring-offset-1' : ''}`}
+                    style={it ? { background: t.color } : undefined}
+                    onClick={() => toggle(t)}
+                    aria-pressed={!!it}
+                    data-testid={`tracker-${t.id}`}
+                  >
+                    <Icon name={t.icon} size={14} />
+                    {t.name}
+                    {sum && <span className="max-w-[13rem] truncate opacity-90">· {sum}</span>}
+                  </button>
+                );
+              })}
           </div>
           {/* Les commentaires, en entier : on les relit sans rouvrir chaque activité. */}
           {list.some((t) => t.id !== editing && items.find((i) => i.trackerId === t.id)?.detail) && (
@@ -675,7 +746,10 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
 
       <div className="space-y-2">
         <div className="label">En quelques mots</div>
-        <GrowText rows={3} placeholder="Un souvenir, une pensée, ce qui t'a fait sourire…" value={text}
+        <GrowText
+          rows={3}
+          placeholder="Un souvenir, une pensée, ce qui t'a fait sourire…"
+          value={text}
           onChange={(e) => {
             setText(e.target.value);
             pending.current = { date, text: e.target.value };
@@ -687,19 +761,19 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
       </div>
       {/* Le reste, plié : on garde l'écran léger, et tout s'ouvre d'un geste (resté ouvert si on l'a ouvert). */}
       {!hasMore && (
-      <div className="border-t border-line/60 pt-3">
-        <button className="flex w-full items-center justify-between gap-2 text-left" onClick={toggleMore} aria-expanded={moreOpen} data-testid="day-more">
-          <span className="min-w-0">
-            <span className="label">Plus de détails</span>
-            {!moreOpen && (
-              <span className="block truncate text-xs text-soft" data-testid="day-more-summary">
-                Moment fort, photo, note /10, HENDAYE, sommeil
-              </span>
-            )}
-          </span>
-          <ChevronDown size={15} className={`shrink-0 text-soft transition ${moreOpen ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
+        <div className="border-t border-line/60 pt-3">
+          <button className="flex w-full items-center justify-between gap-2 text-left" onClick={toggleMore} aria-expanded={moreOpen} data-testid="day-more">
+            <span className="min-w-0">
+              <span className="label">Plus de détails</span>
+              {!moreOpen && (
+                <span className="block truncate text-xs text-soft" data-testid="day-more-summary">
+                  Moment fort, photo, états, sommeil, gratitude
+                </span>
+              )}
+            </span>
+            <ChevronDown size={15} className={`shrink-0 text-soft transition ${moreOpen ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
       )}
       {moreOpen && (
         <>
@@ -708,7 +782,11 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
           <div className="space-y-2">
             <div className="flex items-baseline justify-between gap-2">
               <div className="label">Ma journée sur 10</div>
-              {log?.score ? <div className="font-serif text-lg font-semibold text-plum" data-testid="day-score">{log.score}/10</div> : null}
+              {log?.score ? (
+                <div className="font-serif text-lg font-semibold text-plum" data-testid="day-score">
+                  {log.score}/10
+                </div>
+              ) : null}
             </div>
             <ScoreRow value={log?.score} onChange={(v) => saveLog(date, { score: v })} testid="score" />
           </div>
@@ -717,11 +795,16 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
             <div className="flex flex-wrap items-baseline justify-between gap-x-2">
               <div className="label">Mes états du jour</div>
             </div>
-            <FeelingsPicker date={date} value={log?.feelings} />
+            <FeelingsPicker date={date} value={log?.feelings} part="zones" />
           </div>
 
           <SleepCard date={date} value={log?.sleep} />
 
+          {/* Le Five Minute Journal n'a plus d'onglet à lui : il vit ici, avec le reste de la journée. */}
+          <div className="space-y-2">
+            <div className="label">Gratitude et intentions</div>
+            <FiveMinuteCard key={`fmj-${date}`} date={date} value={log?.fmj} today={today} />
+          </div>
         </>
       )}
     </div>
@@ -760,7 +843,10 @@ function ItemPanel({
   const key = (k: Contact['kind']) => (k === 'person' ? 'people' : 'places') as 'people' | 'places';
   const toggle = (c: Contact) => {
     const cur = item[key(c.kind)] || [];
-    onChange({ [key(c.kind)]: cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id], ...(c.kind === 'person' ? { alone: undefined } : {}) });
+    onChange({
+      [key(c.kind)]: cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id],
+      ...(c.kind === 'person' ? { alone: undefined } : {}),
+    });
   };
   const submit = async () => {
     if (busy.current) return;
@@ -769,7 +855,11 @@ function ItemPanel({
     try {
       const c = await addContact(name, adding, contacts);
       const cur = item[key(adding)] || [];
-      if (!cur.includes(c.id)) onChange({ [key(adding)]: [...cur, c.id], ...(adding === 'person' ? { alone: undefined } : {}) });
+      if (!cur.includes(c.id))
+        onChange({
+          [key(adding)]: [...cur, c.id],
+          ...(adding === 'person' ? { alone: undefined } : {}),
+        });
       setName('');
       setAdding(null);
     } finally {
@@ -788,7 +878,8 @@ function ItemPanel({
     if (v) toast(`${eur(v)} ajoutés au budget (${tracker.name})`);
   };
 
-  const pill = (on: boolean) => `inline-flex min-h-[34px] items-center gap-1 rounded-full px-3 py-1.5 text-sm transition active:scale-95 ${on ? 'bg-plum text-white shadow-soft' : 'bg-card text-ink/80'}`;
+  const pill = (on: boolean) =>
+    `inline-flex min-h-[34px] items-center gap-1 rounded-full px-3 py-1.5 text-sm transition active:scale-95 ${on ? 'bg-plum text-onaccent shadow-soft' : 'bg-card text-ink/80'}`;
   const sub = 'text-[11px] font-medium uppercase tracking-wider text-soft';
 
   const row = (kind: Contact['kind'], list: Contact[], label: string) => (
@@ -796,7 +887,17 @@ function ItemPanel({
       <div className={sub}>{label}</div>
       <div className="flex flex-wrap gap-1.5">
         {kind === 'person' && spec.alone && (
-          <button onClick={() => onChange({ alone: item.alone ? undefined : true, people: item.alone ? item.people : [] })} className={pill(!!item.alone)} aria-pressed={!!item.alone} data-testid="alone">
+          <button
+            onClick={() =>
+              onChange({
+                alone: item.alone ? undefined : true,
+                people: item.alone ? item.people : [],
+              })
+            }
+            className={pill(!!item.alone)}
+            aria-pressed={!!item.alone}
+            data-testid="alone"
+          >
             <User size={13} /> Seule
           </button>
         )}
@@ -829,7 +930,11 @@ function ItemPanel({
             />
           </form>
         ) : (
-          <button onClick={() => setAdding(kind)} className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-dashed border-mauve px-3 py-1.5 text-sm text-plum" data-testid={`add-${kind}`}>
+          <button
+            onClick={() => setAdding(kind)}
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-dashed border-mauve px-3 py-1.5 text-sm text-plum"
+            data-testid={`add-${kind}`}
+          >
             <Plus size={13} /> {kind === 'person' ? 'Quelqu’un' : 'Un lieu'}
           </button>
         )}
@@ -874,7 +979,11 @@ function ItemPanel({
               return (
                 <button
                   key={o}
-                  onClick={() => onChange({ tags: on ? (item.tags || []).filter((x) => x !== o) : [...(item.tags || []), o] })}
+                  onClick={() =>
+                    onChange({
+                      tags: on ? (item.tags || []).filter((x) => x !== o) : [...(item.tags || []), o],
+                    })
+                  }
                   className={pill(on)}
                   aria-pressed={on}
                   data-testid={`tag-${o}`}
@@ -968,7 +1077,10 @@ function MonthCalendar({ logs, selected, today, onPick }: { logs: DayLog[]; sele
                 disabled={future}
                 onClick={() => onPick(d)}
                 className={`relative flex aspect-square flex-col items-center justify-center rounded-xl text-xs transition ${out ? 'opacity-30' : ''} ${d === selected ? 'ring-2 ring-plum' : ''} ${future ? 'opacity-40' : ''}`}
-                style={{ background: m ? m.color : 'rgb(var(--c-blush) / 0.5)', color: m && m.value >= 4 ? '#fff' : undefined }}
+                style={{
+                  background: m ? m.color : 'rgb(var(--c-blush) / 0.5)',
+                  color: m && m.value >= 4 ? '#fff' : undefined,
+                }}
                 aria-label={`${fmt(d, 'd MMMM')}${m ? ' · ' + m.label : ''}`}
                 data-testid={`cal-${d}`}
               >

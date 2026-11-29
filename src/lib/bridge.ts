@@ -45,7 +45,9 @@ export function suggestFromEvent(task: Task, trackers: Tracker[], contacts: Cont
   const text = norm(`${task.title} ${task.location || ''}`);
   const live = new Map(trackers.filter((t) => !t.deleted).map((t) => [t.id, t]));
   let tracker: Tracker | undefined;
-  for (const [re, id] of RULES) {
+  // Un séjour rangé dans « Vacances et voyages » compte comme « Voyage » chaque jour (même « chez maman »).
+  if (task.categoryId === 'cat-voyages' && task.endDate && task.date && task.endDate > task.date && live.has('tr-voyage')) tracker = live.get('tr-voyage');
+  for (const [re, id] of tracker ? [] : RULES) {
     if (re.test(text) && live.has(id)) {
       tracker = live.get(id);
       break;

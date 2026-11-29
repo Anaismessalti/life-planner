@@ -35,30 +35,22 @@ await page.locator('[data-testid=task-item]:has-text("Appeler la banque") button
 await page.waitForTimeout(300);
 ok('Progression 100 % après cochage', await page.locator('text=Tout est fait').count());
 
-// Calendrier : la tâche de demain dans les 3 vues
-await page.locator('nav button:visible', { hasText: 'Calendrier' }).first().click();
+// Agenda : la tâche de demain dans la semaine et le jour
+await page.locator('nav button:visible', { hasText: 'Agenda' }).first().click();
 await page.waitForTimeout(200);
-await page.getByTestId('month-day-2026-11-26').click();
-ok('Vue mois : tâche de demain', await page.locator('[data-testid=task-item]:has-text("Dentiste")').count());
-await page.getByRole('button', { name: 'Semaine', exact: true }).click();
 ok('Vue semaine : tâche de demain', await page.locator('[data-testid=week-day]:has-text("Dentiste")').count());
 await page.locator('[data-testid=week-day]').nth(3).locator('button').first().click(); // jeudi
 await page.waitForTimeout(200);
 ok('Vue jour (planning) : à 14:30', await page.locator('[data-testid=planning-item]:has-text("Dentiste") >> text=14:30').count());
 await page.screenshot({ path: 'e2e/shots/iphone-calendrier-jour.png' });
 
-// Tâche cochée mise à jour partout : visible cochée dans le mois
-await page.getByRole('button', { name: 'Mois', exact: true }).click();
-await page.getByTestId('month-day-2026-11-25').click();
-ok('Tâche cochée apparaît terminée dans le calendrier', await page.locator('[data-testid=task-item]:has-text("Appeler la banque") button[aria-label="Marquer comme non faite"]').count());
-
-// Objectif du mois sans date (décembre)
-await page.getByRole('button', { name: 'Suivant' }).click();
-await page.click('text=+ Objectif');
+// Objectif du mois sans date, depuis « À venir »
+await page.getByRole('button', { name: 'À venir', exact: true }).click();
+await page.getByTestId('add-goal').click();
 await page.getByTestId('task-title').fill('Préparer les cadeaux de Noël');
 await page.getByTestId('save-task').click();
 await page.waitForTimeout(300);
-ok('Objectif de décembre sans date affiché', await page.locator('section:has-text("Mes objectifs de décembre") >> text=Préparer les cadeaux').count());
+ok('Objectif du mois sans date affiché', await page.locator('section:has-text("Mes objectifs du mois") >> text=Préparer les cadeaux').count());
 const inDays = await page.locator('[data-testid^=month-day-]').evaluateAll((els) => els.some((e) => e.querySelector('span span')));
 ok("L'objectif n'est attribué à aucun jour", !inDays);
 await page.screenshot({ path: 'e2e/shots/iphone-calendrier-mois.png', fullPage: true });
@@ -78,8 +70,9 @@ await page.locator('[data-testid=task-item]:has-text("Envoyer le dossier")').cli
 ok('Date initiale conservée', await page.locator('text=Prévue au départ le 25 novembre').count());
 await page.keyboard.press('Escape');
 
-// Budget
-await page.locator('nav button:visible', { hasText: 'Budget' }).first().click();
+// Budget (dans le Carnet)
+await page.locator('nav button:visible', { hasText: 'Carnet' }).first().click();
+await page.getByTestId('carnet-budget').click();
 await page.click('text=+ Revenu');
 await page.locator('input[inputmode=decimal]').first().fill('2500');
 await page.click('text=Enregistrer');
@@ -126,16 +119,11 @@ await page.getByRole('button', { name: 'Fixes', exact: true }).click();
 await page.waitForTimeout(200);
 await page.screenshot({ path: 'e2e/shots/debug-fixes.png' });
 ok('Loyer récurrent en décembre (5 déc.)', await page.locator('main >> text=Loyer').count(), await page.locator('main h1').first().textContent());
-// prélèvement dans le calendrier
-await page.locator('nav button:visible', { hasText: 'Calendrier' }).first().click();
-await page.getByRole('button', { name: 'Suivant' }).click();
-await page.getByTestId('month-day-2026-12-05').click();
-ok('Prélèvement visible dans le calendrier le 5 déc.', await page.locator('text=Loyer').count() && await page.locator('text=non confirmé').count());
 
-// Notes et liens
-await page.locator('nav button:visible', { hasText: 'Notes' }).first().click();
-await page.getByTestId('fab').click();
-await page.getByTestId('quick-Lien').click();
+// Notes et liens (dans le Carnet)
+await page.locator('nav button:visible', { hasText: 'Carnet' }).first().click();
+await page.getByTestId('carnet-notes').click();
+await page.click('text=Coller un lien');
 await page.getByTestId('note-url').fill('https://www.tiktok.com/@cuisine/video/123');
 await page.getByTestId('save-note').click();
 await page.waitForTimeout(300);
@@ -153,7 +141,8 @@ await page.fill('input[type=search]', '');
 await page.screenshot({ path: 'e2e/shots/iphone-notes.png', fullPage: true });
 
 // Projet
-await page.locator('nav button:visible', { hasText: 'Projets' }).first().click();
+await page.evaluate(() => (location.hash = '/projects'));
+await page.waitForTimeout(250);
 await page.locator('main button:has-text("Projet")').click();
 await page.locator('input[aria-label="Titre du projet"]').fill('Déménagement');
 await page.locator('[role=dialog] button.chip', { hasText: 'En cours' }).click();
@@ -170,7 +159,8 @@ await page.locator('input[aria-label=Date]').fill('2026-11-27');
 await page.getByTestId('save-task').click();
 await page.waitForTimeout(300);
 // Projet dans un mois futur, l'année suivante (le bug signalé)
-await page.locator('nav button:visible', { hasText: 'Projets' }).first().click();
+await page.evaluate(() => (location.hash = '/projects'));
+await page.waitForTimeout(250);
 await page.locator('main button:has-text("Projet")').click();
 await page.locator('input[aria-label="Titre du projet"]').fill('Voyage au Japon');
 await page.getByTestId('project-month-toggle').click();
@@ -179,7 +169,8 @@ await page.getByRole('button', { name: 'Mars 2027' }).click();
 await page.click('text=Créer');
 await page.waitForTimeout(300);
 ok('Projet futur (mars 2027) créé et affiché', (await page.locator('text=Mois visé : Mars 2027').count()) === 1 && (await page.locator('text=À venir').count()) >= 1);
-await page.locator('nav button:visible', { hasText: 'Projets' }).first().click();
+await page.evaluate(() => (location.hash = '/projects'));
+await page.waitForTimeout(250);
 await page.getByRole('button', { name: /À venir/ }).click();
 ok('Projet futur rangé dans « À venir »', await page.locator('[data-testid=project-card]:has-text("Voyage au Japon")').count());
 await page.getByRole('button', { name: /En cours/ }).click();
@@ -189,12 +180,14 @@ ok('Tâche de projet visible', await page.locator('[data-testid=task-item]:has-t
 await page.locator('nav button:visible', { hasText: 'Aujourd\'hui' }).first().click();
 ok('Tâche de projet datée dans Aujourd\'hui', await page.locator('[data-testid=task-item]:has-text("Résilier la box")').count());
 await page.locator('[data-testid=task-item]:has-text("Résilier la box") button[aria-label="Marquer comme faite"]').click();
-await page.locator('nav button:visible', { hasText: 'Projets' }).first().click();
+await page.evaluate(() => (location.hash = '/projects'));
+await page.waitForTimeout(250);
 await page.waitForTimeout(300);
 await page.screenshot({ path: 'e2e/shots/debug-projects.png' });
 ok('Terminée depuis le planning = progression projet 50 %', await page.locator('[data-testid=project-card]:has-text("50%")').count());
-await page.locator('nav button:visible', { hasText: 'Calendrier' }).first().click();
-ok('Projet de décembre dans les objectifs du mois', await page.getByRole('button', { name: 'Suivant' }).click().then(() => page.locator('text=Déménagement').count()));
+await page.getByTestId('back-agenda').click();
+await page.waitForTimeout(300);
+ok('Projets en cours visibles dans l’Agenda (À venir)', await page.locator('main >> text=Déménagement').count());
 
 // Journal des journées
 await page.locator('nav button:visible', { hasText: 'Journal' }).first().click();
@@ -242,7 +235,7 @@ await page.getByTestId('sleep-wake').fill('07:25');
 await page.getByTestId('sleep-q-3').click();
 await page.waitForTimeout(300);
 ok('Sommeil : durée de la nuit calculée (7 h 45)', (await page.getByTestId('sleep-duration').textContent()).includes('7 h 45'));
-await page.getByRole('button', { name: '5 minutes', exact: true }).click();
+// Le Five Minute Journal vit maintenant dans « Plus de détails » de la journée
 await page.getByTestId('fmj-tab-morning').click();
 await page.getByTestId('fmj-grateful-0').fill('un matcha au soleil');
 await page.getByTestId('fmj-grateful-1').fill('Léa');
@@ -251,8 +244,6 @@ await page.getByTestId('fmj-tab-evening').click();
 await page.getByTestId('fmj-amazing-0').fill('fou rire au Perchoir');
 await page.waitForTimeout(900);
 ok('Five Minute Journal : 4 champs sur 11', (await page.getByTestId('fmj-count').textContent()).trim() === '4/11');
-await page.getByRole('button', { name: 'Ma journée', exact: true }).click();
-await page.waitForTimeout(200);
 ok('Journal : apéro avec Léa, Austin au Perchoir et dépense affichés', await page.locator('[data-testid=tracker-tr-apero]:has-text("Léa, Austin, Le Perchoir")').count() && await page.locator('[data-testid=tracker-tr-apero]:has-text("18,50")').count());
 await page.getByTestId('day-text').fill('Super soirée');
 await page.locator('button[aria-label="Jour précédent"]').click(); // tout de suite : le texte ne doit pas se perdre
@@ -294,14 +285,14 @@ await page.locator('nav button:visible', { hasText: 'Aujourd' }).first().click()
 await page.getByTestId('habit-tr-skincare').click();
 await page.waitForTimeout(300);
 ok("Aujourd'hui : habitude cochée d'un geste", (await page.getByTestId('habit-tr-skincare').getAttribute('aria-pressed')) === 'true');
-ok("Aujourd'hui : rappel du Five Minute Journal", (await page.getByTestId('fmj-nudge').textContent()).includes('Fait'));
 await page.screenshot({ path: 'e2e/shots/iphone-today-habits.png', fullPage: true });
 await page.locator('nav button:visible', { hasText: 'Journal' }).first().click();
 await page.waitForTimeout(300);
 ok('Journal : l’habitude cochée apparaît dans la journée', (await page.getByTestId('tracker-tr-skincare').getAttribute('aria-pressed')) === 'true');
 await page.screenshot({ path: 'e2e/shots/iphone-journal-v5.png', fullPage: true });
 await page.screenshot({ path: 'e2e/shots/iphone-journal.png', fullPage: true });
-await page.locator('nav button:visible', { hasText: 'Budget' }).first().click();
+await page.evaluate(() => (location.hash = '/budget'));
+await page.waitForTimeout(250);
 await page.waitForTimeout(300);
 await page.getByRole('button', { name: /Variables/ }).click();
 await page.waitForTimeout(300);
@@ -312,7 +303,7 @@ await page.close();
 const page2 = await ctx.newPage();
 page2.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 await page2.clock.install({ time: new Date('2026-11-27T08:05:00+01:00') });
-await page2.goto(BASE + '#/notes');
+await page2.goto(BASE + '#/notes/notes');
 await page2.waitForSelector('[data-testid=note-card]');
 ok('Données conservées après fermeture', (await page2.locator('[data-testid=note-card]').count()) === 2);
 

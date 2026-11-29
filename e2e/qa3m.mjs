@@ -209,7 +209,7 @@ await page.waitForTimeout(400);
 ok('Toutes faites : on propose de cocher la tâche', await page.getByRole('button', { name: 'Cocher la tâche' }).count());
 
 // Calendrier : objectif d'octobre non fait remonté en novembre ; projet multi-années
-await page.goto(BASE + '#/calendar');
+await page.goto(BASE + '#/calendar/upcoming');
 await page.waitForTimeout(500);
 const monthBtn = page.getByRole('button', { name: 'Mois', exact: true });
 if (await monthBtn.count()) await monthBtn.click();
