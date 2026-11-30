@@ -261,7 +261,7 @@ function NotificationsCard() {
     if (r === 'granted') {
       save({ enabled: true });
       if ((await pushState()) === 'off') await turnOnPush();
-      else show('Notifications activées', 'Tu recevras tes rappels du Life Planner.');
+      else show('Notifications activées', 'Tu recevras tes rappels de Plan & Bloom.');
     }
   };
   const test = async () => {
