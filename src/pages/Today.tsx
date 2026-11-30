@@ -101,23 +101,25 @@ export function TodayPage() {
 
   return (
     <div className="space-y-6">
-      <header className="anim-rise flex items-start justify-between gap-4">
-        <div>
+      <header className="anim-rise">
+        <div className="flex items-start justify-between gap-4">
           <h1 className="h-title text-4xl md:text-5xl" data-testid="today-title">
             {capitalize(fmt(today, 'EEEE d MMMM'))}
           </h1>
-          <p className="mt-1 font-serif text-[17px] italic text-soft">{quote}</p>
+          <button className="icon-btn md:hidden" onClick={() => navigate('settings')} aria-label="Paramètres">
+            <Cog size={20} />
+          </button>
         </div>
-        <button className="icon-btn md:hidden" onClick={() => navigate('settings')} aria-label="Paramètres">
-          <Cog size={20} />
-        </button>
+        <div className="mt-1 flex items-end justify-between gap-3">
+          <p className="font-serif text-[17px] italic text-soft">{quote}</p>
+          <BrandMark className="-mb-3 h-14 w-14 shrink-0 text-plum md:h-16 md:w-16" />
+        </div>
       </header>
 
       {/* Le seul bloc sombre de l'écran : ce qui compte maintenant, en une phrase. */}
-      <div className="anim-rise card-hero relative overflow-hidden px-5 py-4" data-testid="today-summary">
-        <BrandMark className="pointer-events-none absolute right-3 top-1/2 h-20 w-20 -translate-y-1/2 text-onhero opacity-90 md:h-[4.5rem] md:w-[4.5rem]" />
-        <div className="relative pr-20 font-serif text-[26px] font-semibold leading-tight">{summary}</div>
-        <div className="relative mt-1 pr-20 text-sm text-misty dark:text-onhero/75">
+      <div className="anim-rise card-hero px-5 py-4" data-testid="today-summary">
+        <div className="font-serif text-[26px] font-semibold leading-tight">{summary}</div>
+        <div className="mt-1 text-sm text-misty dark:text-onhero/75">
           {nextEvent ? (
             <>
               Prochain rendez-vous à {nextEvent.time} · <span className="font-medium">{nextEvent.title}</span>
