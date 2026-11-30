@@ -2,6 +2,7 @@ import { getMeta, quietly, setMeta } from '../db/db';
 import { seedDefaults } from '../db/seed';
 import { todayISO } from './dates';
 import { checkReminders } from './notify';
+import { watchPush } from './push';
 import { runRollover } from './tasks';
 import { startSync, stopSync, queueEverything, waitFirstSync, syncThen } from './sync/engine';
 import { migrateJournal } from './lifeforms';
@@ -43,6 +44,7 @@ export async function boot() {
   setInterval(tick, 60000);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && tick());
   setTimeout(() => checkReminders(), 3000);
+  watchPush();
   initSync().catch(() => {});
   if (synced) waitFirstSync(8000).then(() => runRollover());
 }

@@ -180,3 +180,10 @@ export function firestoreAdapter(user: User): RemoteAdapter {
     },
   };
 }
+
+/** Jeton de connexion actuel (pour prouver au service de rappels qui est connectée). */
+export async function currentIdToken(): Promise<string | null> {
+  if (!app) return null;
+  const u = getAuth(app).currentUser;
+  return u ? u.getIdToken() : null;
+}
