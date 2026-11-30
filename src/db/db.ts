@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import { stampElements } from '../lib/sync/elements';
+import { stampRecord } from '../lib/sync/stamp';
 import type {
   BaseRecord,
   BudgetCategory,
@@ -123,8 +123,6 @@ export function now(): number {
   return clock;
 }
 
-const META_FIELDS = new Set(['id', 'createdAt', 'updatedAt', '_ts', '_el']);
-
 /**
  * Écritures « discrètes » (migrations, réparations au démarrage) : horodatées juste après la valeur
  * qu'elles corrigent, et non « maintenant ». Ainsi une modification faite entre-temps sur un autre
@@ -141,18 +139,7 @@ export async function quietly<R>(fn: () => Promise<R>): Promise<R> {
 }
 
 function stamp<T extends BaseRecord>(rec: T, fields: string[], t: number, before?: BaseRecord): T {
-  const ts = { ...(rec._ts || {}) };
-  let el = rec._el;
-  for (const f of fields) {
-    if (META_FIELDS.has(f)) continue;
-    const prev = ts[f] ?? rec.createdAt ?? 0;
-    // Horloge d'un autre appareil en avance : on reste toujours après la valeur précédente.
-    ts[f] = quiet ? prev + 1 : Math.max(t, prev + 1);
-    // Listes à éléments (activités du jour, étapes…) : chaque élément garde son propre horodatage.
-    const stamps = stampElements((before as any)?.[f], (rec as any)[f], el?.[f], prev, ts[f]);
-    if (stamps) el = { ...(el || {}), [f]: stamps };
-  }
-  return { ...rec, updatedAt: t, _ts: ts, ...(el ? { _el: el } : {}) };
+  return stampRecord(rec, fields, t, before, quiet > 0);
 }
 
 function queue(table: TableName, rec: BaseRecord) {

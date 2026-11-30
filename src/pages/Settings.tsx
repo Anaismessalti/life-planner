@@ -2,7 +2,7 @@ import { FORMS, formOf } from '../lib/lifeforms';
 import type { TrackerForm } from '../db/types';
 import { GROUP_LABEL, GROUP_ORDER } from '../lib/journal';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowDown, ArrowUp, Bell, Cloud, Download, Palette, Plus, RefreshCw, ShieldCheck, Sunrise, Trash2, Upload, User } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, Cloud, Download, Palette, Plus, RefreshCw, Send, ShieldCheck, Sunrise, Trash2, Upload, User } from 'lucide-react';
 import { PrayerSheet, usePrayerSettings } from '../components/Prayers';
 import { todayISO } from '../lib/dates';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -17,6 +17,9 @@ import { COLORS, ICON_NAMES, Icon } from '../lib/icons';
 import { DEFAULT_PREFS, getPrefs, notifSupported, setPrefs, show, type NotifPrefs } from '../lib/notify';
 import { syncNow, syncStore, stopSync } from '../lib/sync/engine';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
+import { callAssistant, cleanUrl, type AssistantStatus } from '../lib/assistant';
+import { assistantPrefsOf, type AssistantPrefs } from '../lib/assistantPrefs';
+import { cleanRules, gmailScript } from '../lib/mailRules';
 
 function PrayerSettingsCard() {
   const [open, setOpen] = useState(false);
@@ -97,6 +100,7 @@ export function SettingsPage() {
 
         <div className="min-w-0 space-y-7">
           <SyncCard />
+          <TelegramCard />
           <NotificationsCard />
           <BackupCard />
           <Card icon={<ShieldCheck size={18} />} title="Confidentialité">
@@ -286,7 +290,7 @@ function NotificationsCard() {
       )}
       <div className="rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
         <strong>Bon à savoir sur iPhone :</strong> une application web ne peut pas réveiller ton téléphone toute seule sans serveur payant. Les rappels sont donc envoyés quand le Life Planner est
-        ouvert ou vient d'être utilisé, et le récapitulatif s'affiche à la prochaine ouverture. Pour des alarmes fiables même app fermée et hors ligne, exporte tes rendez-vous vers le Calendrier
+        ouvert ou vient d'être utilisé, et le récapitulatif s'affiche à la prochaine ouverture. L'assistant Telegram (ci-dessus), lui, t'écrit même app fermée. Pour des alarmes fiables même app fermée et hors ligne, exporte tes rendez-vous vers le Calendrier
         d'Apple ci-dessous : ce sont alors les rappels natifs d'iOS qui sonnent.
       </div>
       <button
@@ -555,5 +559,326 @@ function SyncCard() {
       )}
       {err && <p className="text-sm text-red-600">{err}</p>}
     </Card>
+  );
+}
+
+/** Assistant Telegram : récap du matin, rappels et boutons « Fait », même quand l'app est fermée. */
+/** Partie repliable d'une carte. */
+function Fold({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+  return (
+    <details className="group border-t border-line/70 pt-2" open={open}>
+      <summary className="label flex cursor-pointer list-none items-center justify-between py-1">
+        {title}
+        <span className="text-soft transition-transform group-open:rotate-90">›</span>
+      </summary>
+      <div className="space-y-1 pt-1">{children}</div>
+    </details>
+  );
+}
+
+function TelegramCard() {
+  const raw = useSetting<unknown>('telegram', null);
+  const p = assistantPrefsOf(raw);
+  const cfg = useLiveQuery(() => getMeta<Record<string, string> | null>('firebaseConfig', null), []);
+  const [signedIn, setSignedIn] = useState(false);
+  const [status, setStatus] = useState<AssistantStatus | null>(null);
+  const [url, setUrl] = useState(p.serverUrl || '');
+  const [link, setLink] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => setUrl(p.serverUrl || ''), [p.serverUrl]);
+
+  useEffect(() => {
+    if (!cfg) return setSignedIn(false);
+    let off = () => {};
+    import('../lib/sync/firebase').then((fb) => (off = fb.watchUser((u) => setSignedIn(!!u))));
+    return () => off();
+  }, [cfg?.projectId, cfg?.apiKey]);
+
+  const save = (x: Partial<AssistantPrefs>) => setSetting('telegram', { ...p, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || p.tz, ...x });
+  const refresh = async () => {
+    if (!p.serverUrl || !signedIn) return setStatus(null);
+    try {
+      const st = await callAssistant<AssistantStatus>(p.serverUrl, 'status');
+      setStatus(st);
+      if (st.linked) setLink(null);
+      return st;
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+  useEffect(() => {
+    refresh();
+  }, [p.serverUrl, signedIn]);
+  // En attendant que tu touches « Démarrer » dans Telegram.
+  useEffect(() => {
+    if (!link) return;
+    const iv = setInterval(refresh, 10_000);
+    const stop = setTimeout(() => clearInterval(iv), 15 * 60 * 1000);
+    return () => {
+      clearInterval(iv);
+      clearTimeout(stop);
+    };
+  }, [link]);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setErr('');
+    try {
+      await fn();
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const connect = () =>
+    run(async () => {
+      const server = cleanUrl(url);
+      if (server !== p.serverUrl) await save({ serverUrl: server });
+      else await save({});
+      const r = await callAssistant<{ link: string }>(server, 'link', true);
+      setLink(r.link);
+      window.open(r.link, '_blank');
+    });
+  const linked = !!status?.linked;
+
+  return (
+    <Card icon={<Send size={18} />} title="Assistant Telegram">
+      <p className="text-sm text-soft">
+        Ton assistant t'écrit sur Telegram à partir de ce que tu saisis ici, même quand l'app est fermée : récap du matin, rappels de rendez-vous et de tâches (avec « Fait », « Dans 1 h », « Demain »),
+        plan de la semaine, bilan du soir. En option : tes e-mails (factures, rendez-vous) et tes paiements Apple Pay.
+      </p>
+      {!cfg || !signedIn ? (
+        <p className="rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
+          Active d'abord la <strong>synchronisation</strong> (carte ci-dessus) : c'est elle qui permet à l'assistant de connaître ton agenda quand l'app est fermée.
+        </p>
+      ) : !linked ? (
+        <>
+          <Field label="Adresse de ton assistant" hint="Affichée à la fin de l'installation (se termine par workers.dev).">
+            <input className="input" inputMode="url" autoCapitalize="none" autoCorrect="off" placeholder="https://life-planner-assistant….workers.dev" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="tg-url" />
+          </Field>
+          <button className="btn-primary w-full" disabled={busy || !url.trim()} onClick={connect} data-testid="tg-connect">
+            <Send size={16} /> Connecter Telegram
+          </button>
+          {link && (
+            <div className="space-y-2 rounded-xl bg-blush/50 p-3 text-sm" data-testid="tg-link">
+              <p>Dans Telegram, touche « Démarrer » : ton compte sera associé à l'assistant, et à lui seul.</p>
+              <a className="btn-soft w-full" href={link} target="_blank" rel="noreferrer">
+                Ouvrir Telegram
+              </a>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="flex items-center gap-2 text-sm" data-testid="tg-linked">
+            <span className={`h-2.5 w-2.5 rounded-full ${p.paused ? 'bg-amber-400' : 'bg-[#8E6BB0]'}`} />
+            <span className="flex-1">
+              {p.paused ? 'En pause' : 'Connectée'} à {status?.bot ? `@${status.bot}` : 'Telegram'}
+              {status?.chatName ? ` · ${status.chatName}` : ''}
+            </span>
+          </div>
+          <button
+            className="btn-soft w-full"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await callAssistant(p.serverUrl, 'test');
+                toast('Message envoyé sur Telegram');
+              })
+            }
+            data-testid="tg-test"
+          >
+            Envoyer un message test
+          </button>
+          <Fold title="Messages" open>
+            <Toggle checked={p.recap} onChange={(v) => save({ recap: v })} label="Récap du matin" />
+            {p.recap && (
+              <Field label="Heure du récap">
+                <input type="time" className="input py-2" value={p.recapTime} onChange={(e) => save({ recapTime: e.target.value || '08:00' })} data-testid="tg-recap-time" />
+              </Field>
+            )}
+            <Toggle checked={p.weekly} onChange={(v) => save({ weekly: v })} label="Plan de la semaine (le dimanche)" />
+            {p.weekly && (
+              <Field label="Heure du plan de la semaine" hint="Ta semaine jour par jour, tes échéances, tes jours légers, et des tâches « Plus tard » à caser en un bouton.">
+                <input type="time" className="input py-2" value={p.weeklyTime} onChange={(e) => save({ weeklyTime: e.target.value || '19:00' })} data-testid="tg-weekly-time" />
+              </Field>
+            )}
+            <Toggle checked={p.midday} onChange={(v) => save({ midday: v })} label="Point de mi-journée" />
+            {p.midday && (
+              <Field label="Heure du point" hint="Ce qu'il reste à faire, et si ta journée est légère, des tâches à ajouter.">
+                <input type="time" className="input py-2" value={p.middayTime} onChange={(e) => save({ middayTime: e.target.value || '13:00' })} data-testid="tg-midday-time" />
+              </Field>
+            )}
+            <Toggle checked={p.evening} onChange={(v) => save({ evening: v })} label="Bilan du soir (sorties, proches, humeur)" />
+            {p.evening && (
+              <Field label="Heure du bilan" hint="Tes suivis du journal les plus cochés, à cocher depuis Telegram. Rien ne t'est demandé si tu as déjà rempli ta journée dans l'app.">
+                <input type="time" className="input py-2" value={p.eveningTime} onChange={(e) => save({ eveningTime: e.target.value || '21:30' })} data-testid="tg-evening-time" />
+              </Field>
+            )}
+            <Field
+              label="Rappel des rendez-vous"
+              hint="Un rendez-vous peut avoir son propre délai (champ « Rappel »), décalé ou annulé, il est pris en compte. Tâches : rappel si elle a une heure et un « Rappel » (ou si elle est « à faire absolument ») ; une tâche déjà cochée n'est pas relancée."
+            >
+              <select className="input py-2 text-sm" value={p.eventsBefore} onChange={(e) => save({ eventsBefore: Number(e.target.value) })}>
+                <option value={0}>À l'heure</option>
+                <option value={10}>10 min avant</option>
+                <option value={30}>30 min avant</option>
+                <option value={60}>1 h avant</option>
+                <option value={120}>2 h avant</option>
+                <option value={1440}>La veille</option>
+              </select>
+            </Field>
+          </Fold>
+          <Fold title="Gmail : e-mails importants, factures, rendez-vous">
+            <MailAlerts p={p} save={save} />
+          </Fold>
+          <Fold title="Paiements Apple Pay">
+            <ApplePay p={p} save={save} />
+          </Fold>
+          {status?.lastError && <p className="text-xs text-red-600">Dernier souci côté assistant : {status.lastError}</p>}
+          <div className="border-t border-line/70 pt-2">
+            <Toggle checked={p.paused} onChange={(v) => save({ paused: v })} label="Suspendre les messages" />
+          </div>
+          <button
+            className="btn-ghost text-xs"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await callAssistant(p.serverUrl, 'unlink');
+                setStatus({ linked: false });
+              })
+            }
+          >
+            Déconnecter Telegram
+          </button>
+        </>
+      )}
+      {err && <p className="text-sm text-red-600">{err}</p>}
+    </Card>
+  );
+}
+
+/** E-mails importants : règles modifiables ici, script Gmail à installer une fois. */
+function MailAlerts({ p, save }: { p: AssistantPrefs; save: (x: Partial<AssistantPrefs>) => unknown }) {
+  const [text, setText] = useState(p.mailRules.join('\n'));
+  const [script, setScript] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => setText(p.mailRules.join('\n')), [p.mailRules.join('\n')]);
+  const copy = async (rotate = false) => {
+    setErr('');
+    try {
+      const { key } = await callAssistant<{ key: string }>(p.serverUrl, 'mailkey', false, { rotate });
+      const code = gmailScript(cleanUrl(p.serverUrl!), key);
+      setScript(code);
+      await navigator.clipboard?.writeText(code).then(
+        () => toast('Script copié'),
+        () => {},
+      );
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+  return (
+    <div className="space-y-2" data-testid="tg-mail">
+      <Toggle checked={p.mail} onChange={(v) => save({ mail: v })} label="E-mails : importants, factures, rendez-vous" />
+      {p.mail && (
+        <>
+          <Toggle checked={p.bills} onChange={(v) => save({ bills: v })} label="Repérer les factures et devis (tâche proposée)" />
+          <Toggle checked={p.appts} onChange={(v) => save({ appts: v })} label="Repérer les rendez-vous (Doctolib…) : ajout, annulation, déplacement" />
+          {p.appts && (
+            <Field label="Autres expéditeurs de rendez-vous" hint="Doctolib, Maiia, Keldoc, Planity, Treatwell, Calendly… sont reconnus d'office. Ajoute ton coiffeur, ton administration : une adresse, un @domaine ou un mot par ligne.">
+              <textarea
+                className="input min-h-[64px] text-sm"
+                defaultValue={p.apptRules.join('\n')}
+                key={p.apptRules.join('|')}
+                placeholder={'studio21@gmail.com\n@prefecture.gouv.fr'}
+                onBlur={(e) => save({ apptRules: cleanRules(e.target.value) })}
+                data-testid="tg-appt-rules"
+              />
+            </Field>
+          )}
+          <Field label="E-mails importants" hint="Un par ligne : une adresse (anna@exemple.fr), un domaine (@mutuelle.fr) ou un mot de l'objet (impôts). Mets « - » devant pour exclure.">
+            <textarea
+              className="input min-h-[96px] text-sm"
+              value={text}
+              placeholder={'@mutuelle.fr\nimpôts\nbanque\n-newsletter@exemple.fr'}
+              onChange={(e) => setText(e.target.value)}
+              onBlur={() => save({ mailRules: cleanRules(text) })}
+              data-testid="tg-mail-rules"
+            />
+          </Field>
+          <button className="btn-soft w-full" onClick={() => copy()} data-testid="tg-mail-script">
+            Copier le script Gmail
+          </button>
+          <p className="text-xs text-soft">
+            À faire une seule fois, de préférence sur un ordinateur : ouvre script.google.com → Nouveau projet, colle le script à la place du code, choisis « installer » puis Exécuter, et autorise Gmail
+            (« Paramètres avancés » → « Accéder à… »). Le script tourne chez Google toutes les 5 minutes. Il ne transmet à l'assistant que les e-mails de ta liste, les factures et devis, et les
+            rendez-vous ; jamais les codes de connexion ni les mots de passe.
+          </p>
+          {script && (
+            <button className="btn-ghost text-xs" onClick={() => copy(true)}>
+              Changer la clé (l'ancien script cessera de fonctionner : recolle le nouveau)
+            </button>
+          )}
+          {script && <textarea className="input min-h-[80px] font-mono text-[10px]" readOnly value={script} onFocus={(e) => e.currentTarget.select()} />}
+          {err && <p className="text-sm text-red-600">{err}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Paiements Apple Pay : un Raccourci iPhone envoie chaque paiement au budget. */
+function ApplePay({ p, save }: { p: AssistantPrefs; save: (x: Partial<AssistantPrefs>) => unknown }) {
+  const [key, setKey] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const url = p.serverUrl && key ? `${cleanUrl(p.serverUrl)}/pay/${key}` : '';
+  const show = async (rotate = false) => {
+    setErr('');
+    try {
+      setKey((await callAssistant<{ key: string }>(p.serverUrl, 'paykey', false, { rotate })).key);
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+  const copy = (v: string, what: string) => navigator.clipboard?.writeText(v).then(() => toast(`${what} copiée`), () => {});
+  return (
+    <div className="space-y-2" data-testid="tg-pay">
+      <Toggle checked={p.payNotify} onChange={(v) => save({ payNotify: v })} label="Message Telegram à chaque paiement (pour changer la catégorie)" />
+      {!key ? (
+        <button className="btn-soft w-full" onClick={() => show()} data-testid="tg-pay-setup">
+          Préparer le Raccourci iPhone
+        </button>
+      ) : (
+        <div className="space-y-2 rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
+          <p>
+            <strong>Une seule fois, sur ton iPhone (iOS 17 ou plus), app Raccourcis :</strong> Automatisation → <strong>+</strong> → <strong>Transaction</strong> → choisis ta ou tes cartes → «
+            Exécuter immédiatement » → Suivant → <strong>Nouveau raccourci vide</strong>, puis ajoute l'action <strong>Obtenir le contenu de l'URL</strong> :
+          </p>
+          <ul className="list-disc space-y-1 pl-4">
+            <li>
+              URL (touche pour copier, elle contient ta clé) :{' '}
+              <button className="break-all underline" onClick={() => copy(url, 'Adresse')} data-testid="tg-pay-url">
+                {url}
+              </button>
+            </li>
+            <li>Méthode : POST ; Corps de requête : JSON</li>
+            <li>
+              Ajoute 2 champs Texte : <code>amount</code> → variable « Montant », <code>merchant</code> → « Commerçant » (ou « Marchand » selon ta version d'iOS)
+            </li>
+          </ul>
+          <p>Chaque paiement est ajouté à ton budget du jour, avec une catégorie devinée d'après le commerçant. Garde cette adresse pour toi.</p>
+          <span className="hidden" data-testid="tg-pay-key">
+            {key}
+          </span>
+          <button className="btn-ghost text-xs" onClick={() => show(true)}>
+            Changer la clé (à recoller ensuite dans le Raccourci)
+          </button>
+        </div>
+      )}
+      {err && <p className="text-sm text-red-600">{err}</p>}
+    </div>
   );
 }

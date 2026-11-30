@@ -8,6 +8,7 @@ Application personnelle (PWA) installable sur iPhone, iPad et Mac : journée, ca
 - React + TypeScript + Vite + Tailwind CSS, `vite-plugin-pwa` (manifeste, service worker, mises à jour).
 - Stockage local IndexedDB (Dexie). Suppressions « douces » et horodatage par champ pour une fusion sans perte.
 - Synchronisation facultative : Firebase Firestore + Authentification (offre gratuite Spark), configurée depuis les Paramètres. Règles de sécurité : chaque compte n'accède qu'à `users/{uid}`.
+- Assistant Telegram facultatif (récap du matin, rappels, boutons « Fait ») : Cloudflare Worker gratuit qui lit la synchro Firebase. Voir [assistant/README.md](assistant/README.md).
 - Hébergement : GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`) : tests unitaires puis publication à chaque push sur `main`.
 
 ## Développement

@@ -1,0 +1,26 @@
+# Assistant Telegram du Life Planner (Cloudflare Workers, offre gratuite).
+# Déployé automatiquement par .github/workflows/assistant.yml (voir assistant/README.md).
+name = "life-planner-assistant"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# Toutes les minutes : lecture des changements et envoi des rappels dus.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+FIREBASE_API_KEY = "AIzaSyCwBtwUdBlqeLCxd-KnsjugM4aykF1m_XE"
+FIREBASE_PROJECT_ID = "life-planner-515916"
+ALLOWED_ORIGINS = "https://anaismessalti.github.io"
+
+[[durable_objects.bindings]]
+name = "ASSISTANT"
+class_name = "Assistant"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Assistant"]
+
+[observability]
+enabled = true
