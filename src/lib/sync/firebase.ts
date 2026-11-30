@@ -180,3 +180,10 @@ export function firestoreAdapter(user: User): RemoteAdapter {
     },
   };
 }
+
+/** Jetons du compte connecté, transmis une seule fois à l'assistant Telegram pour qu'il lise l'agenda app fermée. */
+export async function authTokens(): Promise<{ idToken: string; refreshToken: string; email: string | null } | null> {
+  const u = app ? getAuth(app).currentUser : null;
+  if (!u) return null;
+  return { idToken: await u.getIdToken(), refreshToken: u.refreshToken, email: u.email };
+}
