@@ -12,6 +12,7 @@
     "http_ece": "^1.2.0",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7",
-    "wrangler": "4.169.1"
+    "wrangler": "4.169.1",
+    "@types/node": "22.20.7"
   }
 }
