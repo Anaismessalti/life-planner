@@ -139,10 +139,12 @@ describe('Refonte du 29/11', () => {
     expect(suggest(all, 'les')).toEqual([]);
     expect(suggest(all, 'mie').map((x) => x.name)).toEqual(['Pain de mie']);
   });
-  it('la journée commence à 4 h', async () => {
+  it('après minuit, on est bien le jour du calendrier (lundi 1 h 33 = lundi)', async () => {
     const { todayISO } = await import('../src/lib/dates');
     const real = Date.now;
-    Date.now = () => new Date('2026-11-30T02:00:00+01:00').getTime();
+    Date.now = () => new Date('2026-11-30T01:33:00+01:00').getTime();
+    expect(todayISO()).toBe('2026-11-30');
+    Date.now = () => new Date('2026-11-29T23:59:00+01:00').getTime();
     expect(todayISO()).toBe('2026-11-29');
     Date.now = () => new Date('2026-11-30T04:30:00+01:00').getTime();
     expect(todayISO()).toBe('2026-11-30');
