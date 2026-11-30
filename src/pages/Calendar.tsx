@@ -153,7 +153,8 @@ function WeekView({ sel, all, ctx, finance, wide, onPick }: { sel: ISODate; all:
   const [dragOver, setDragOver] = useState<string | null>(null);
 
   return (
-    <div className={wide ? 'grid grid-cols-7 gap-2' : 'space-y-3'}>
+    // 7 colonnes rendaient les titres illisibles (« Re… ») : 2 colonnes sur iPad, 3 sur grand écran, chaque jour garde sa largeur de lecture.
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
       {days.map((d, i) => {
         const items = tasks.filter((t) => spansDay(t, d));
         const dpay = pay.filter((p) => p.date === d);
@@ -175,25 +176,27 @@ function WeekView({ sel, all, ctx, finance, wide, onPick }: { sel: ISODate; all:
                 if (t.date !== d) quickMove(t, d, `Déplacée au ${fmt(d, 'EEEE d')}`);
               }
             }}
-            className={`card flex flex-col gap-2 p-2.5 transition ${isToday ? 'ring-2 ring-rasp/40' : ''} ${dragOver === d ? 'bg-blush/60' : ''} ${wide ? 'min-h-[420px]' : ''}`}
+            className={`card flex flex-col gap-2 p-2.5 transition ${isToday ? 'ring-2 ring-rasp/40' : ''} ${dragOver === d ? 'bg-blush/60' : ''} ${wide ? 'min-h-[180px]' : ''}`}
             data-testid="week-day"
           >
             <button className="flex items-center justify-between text-left" onClick={() => onPick(d)}>
               <span>
-                <span className="label">{WEEKDAYS_SHORT[i]}</span>
-                <span className={`ml-1.5 font-serif text-xl font-semibold ${isToday ? 'text-rasp' : 'text-plum'}`}>{fmt(d, 'd')}</span>
+                <span className={`text-sm font-semibold uppercase tracking-wider ${isToday ? 'text-rasp' : 'text-soft'}`}>{WEEKDAYS_SHORT[i]}</span>
+                <span className={`ml-1.5 font-serif text-2xl ${isToday ? 'text-rasp' : 'text-plum'}`}>{fmt(d, 'd')}</span>
               </span>
               {load.level > 0 && (
-                <span className="flex items-center gap-1 text-[11px] text-soft" title={`${Math.round(load.minutes / 60)} h estimées`}>
+                <span className="flex items-center gap-1 text-xs text-soft" title={`${Math.round(load.minutes / 60)} h estimées`}>
                   <span className="h-2 w-2 rounded-full" style={{ background: LOAD_COLOR[load.level] }} />
-                  <span className={wide ? 'sr-only' : ''}>{LOAD_LABEL[load.level]}</span>
+                  <span>{LOAD_LABEL[load.level]}</span>
                 </span>
               )}
             </button>
             {load.level > 0 && <div className="h-1 rounded-full" style={{ background: LOAD_COLOR[load.level], opacity: 0.6 }} />}
             {items.map((t) => (
               <div key={t.id} className="group relative">
-                <TaskItem t={t} today={ctx.today} day={d} cat={t.categoryId ? ctx.cats.get(t.categoryId) : undefined} compact />
+                <div className={t.kind === 'task' && isOpen(t) && !wide ? 'pr-[4.25rem]' : ''}>
+                  <TaskItem t={t} today={ctx.today} day={d} cat={t.categoryId ? ctx.cats.get(t.categoryId) : undefined} compact />
+                </div>
                 {t.kind === 'task' && isOpen(t) && (
                   <div className={`absolute right-1 top-1/2 flex -translate-y-1/2 gap-0.5 ${wide ? 'opacity-0 group-hover:opacity-100' : ''}`}>
                     <button
@@ -215,13 +218,13 @@ function WeekView({ sel, all, ctx, finance, wide, onPick }: { sel: ISODate; all:
               </div>
             ))}
             {dpay.map((p) => (
-              <div key={p.refId} className="rounded-lg bg-blush/50 px-2 py-1 text-[11px] text-plum">
+              <div key={p.refId} className={`rounded-lg bg-blush/60 px-2 py-1 text-plum text-sm`}>
                 {p.refType === 'income' ? '+' : '−'}
                 {eur(p.planned)} · {p.label}
                 {p.confirmed === undefined && p.refType === 'fixed' ? ' (à confirmer)' : ''}
               </div>
             ))}
-            <button className="mt-auto rounded-lg py-1 text-xs text-soft hover:bg-blush/50" onClick={() => openEditor({ type: 'task', defaults: { date: d } })}>
+            <button className="mt-auto rounded-lg py-1.5 text-sm font-medium text-soft hover:bg-blush/50" onClick={() => openEditor({ type: 'task', defaults: { date: d } })}>
               + Ajouter
             </button>
           </div>

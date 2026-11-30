@@ -89,7 +89,10 @@ export function TaskItem({
         </button>
       )}
       <div className="min-w-0 flex-1">
-        <div className={`truncate ${compact ? 'text-sm' : 'text-[15px]'} font-medium ${(done && !isEvent) || closedOther ? 'line-through' : ''}`}>{t.title}</div>
+        {compact && t.time && <div className="text-xs font-semibold tabular-nums text-soft">{t.time}</div>}
+        <div className={`${compact ? 'line-clamp-2' : 'truncate'} text-[15px] font-medium ${(done && !isEvent) || closedOther ? 'line-through' : ''}`} title={t.title}>
+          {t.title}
+        </div>
         {!compact && (
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-soft">
             {showDate && t.date && !isMultiDay(t) && <span>{relativeDay(t.date, today)}</span>}
