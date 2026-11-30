@@ -2,7 +2,7 @@ import { FORMS, formOf } from '../lib/lifeforms';
 import type { TrackerForm } from '../db/types';
 import { GROUP_LABEL, GROUP_ORDER } from '../lib/journal';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowDown, ArrowUp, Bell, Cloud, Download, Moon, Palette, Plus, RefreshCw, ShieldCheck, Sun, Sunrise, Trash2, Upload, User } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, Cloud, Download, Palette, Plus, RefreshCw, ShieldCheck, Sunrise, Trash2, Upload, User } from 'lucide-react';
 import { PrayerSheet, usePrayerSettings } from '../components/Prayers';
 import { todayISO } from '../lib/dates';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -70,14 +70,16 @@ export function SettingsPage() {
 
           <Card icon={<Palette size={18} />} title="Apparence">
             <Segmented
+              className="[&>button]:flex-auto"
               value={theme}
               onChange={(t) => {
                 setTheme(t);
                 applyTheme(t);
               }}
               options={[
-                { value: 'light', label: <span className="inline-flex items-center gap-1"><Sun size={14} /> Ivoire</span> },
-                { value: 'dark', label: <span className="inline-flex items-center gap-1"><Moon size={14} /> Velours</span> },
+                { value: 'light', label: 'Ivoire' },
+                { value: 'dark', label: 'Velours' },
+                { value: 'framboise', label: 'Framboise' },
                 { value: 'auto', label: 'Auto' },
               ]}
             />
@@ -303,7 +305,8 @@ function NotificationsCard() {
 function BackupCard() {
   const last = useLiveQuery(() => getMeta<number | null>('lastBackup', null), []);
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<{ text: string; at: string; count: number } | null>(null);
+  const [pending, setPending] = useState<{ text: string; at: string; count: number; emptied: string[]; untouched: string[] } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const restore = async () => {
     if (!pending) return;
     setBusy(true);
@@ -321,7 +324,8 @@ function BackupCard() {
       });
       syncNow();
     } catch (err: any) {
-      toast(err.message);
+      setPending(null);
+      setProblem(err.message);
     } finally {
       setBusy(false);
     }
@@ -346,23 +350,47 @@ function BackupCard() {
               const file = e.target.files?.[0];
               e.target.value = '';
               if (!file) return;
+              setProblem(null);
+              setPending(null);
               try {
                 const text = await file.text();
                 setPending({ text, ...describeBackup(text) });
               } catch (err: any) {
-                toast(err.message);
+                setProblem(err.message);
               }
             }}
             data-testid="restore-input"
           />
         </label>
       </div>
+      {problem && (
+        <div className="space-y-1 rounded-2xl border border-line p-3 text-sm" role="alert" data-testid="restore-problem">
+          {problem.split('\n').map((l, i) => (
+            <p key={i} className={i ? 'text-soft' : 'font-semibold'}>
+              {l}
+            </p>
+          ))}
+          <button className="btn-ghost text-xs" onClick={() => setProblem(null)}>
+            OK
+          </button>
+        </div>
+      )}
       {pending && (
         <div className="space-y-2 rounded-2xl bg-blush/60 p-3 text-sm" data-testid="restore-confirm">
           <p>
-            Sauvegarde du <b>{new Date(pending.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</b> ({pending.count} éléments). Elle remplace tes données actuelles :
+            Sauvegarde {pending.at && !isNaN(Date.parse(pending.at)) ? <>du <b>{new Date(pending.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</b></> : 'sans date'} ({pending.count} éléments). Elle remplace tes données actuelles :
             ce que tu as ajouté depuis disparaîtra. Tu pourras annuler juste après.
           </p>
+          {pending.emptied.length > 0 && (
+            <p data-testid="restore-emptied">
+              Vide dans cette sauvegarde, donc vidé ici aussi : {pending.emptied.join(', ')}.
+            </p>
+          )}
+          {pending.untouched.length > 0 && (
+            <p className="text-soft" data-testid="restore-untouched">
+              Pas dans cette sauvegarde (plus ancienne), donc gardé tel quel : {pending.untouched.join(', ')}.
+            </p>
+          )}
           <div className="flex gap-2">
             <button className="btn-primary" onClick={restore} disabled={busy} data-testid="restore-go">
               Remplacer par cette sauvegarde

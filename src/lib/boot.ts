@@ -3,7 +3,7 @@ import { seedDefaults } from '../db/seed';
 import { todayISO } from './dates';
 import { checkReminders } from './notify';
 import { runRollover } from './tasks';
-import { startSync, stopSync, queueEverything, waitFirstSync } from './sync/engine';
+import { startSync, stopSync, queueEverything, waitFirstSync, syncThen } from './sync/engine';
 import { migrateJournal } from './lifeforms';
 import { repairData } from './repair';
 import { dropMeditationHabit } from './bridge';
@@ -34,7 +34,9 @@ export async function boot() {
     const t = todayISO();
     if (t !== last) {
       last = t;
-      runRollover(t);
+      // App restée ouverte en arrière-plan (PWA iPhone/iPad) : on récupère d'abord ce que les autres appareils
+      // ont coché la veille, sinon une tâche terminée ailleurs serait reportée ici (8 s au plus, hors ligne : aussitôt).
+      syncThen(8000).then(() => runRollover(t));
     }
     checkReminders();
   };

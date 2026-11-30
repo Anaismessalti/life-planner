@@ -9,7 +9,7 @@ import { addDays, range } from '../src/lib/dates';
 import { limitFor, limitsPatch, monthSummary } from '../src/lib/finance';
 import { parseQuick } from '../src/lib/parse';
 import { balance, buildReview, crossings, habitsOver } from '../src/lib/review';
-import { DEMOTE_AFTER, expandTasks, needsOutcome, runRollover } from '../src/lib/tasks';
+import { DEMOTE_AFTER, isStuck, expandTasks, needsOutcome, runRollover } from '../src/lib/tasks';
 
 const task = (p: Partial<Task>) => create<Task>('tasks', { kind: 'task', title: 'T', priority: 'should', subtasks: [], status: 'todo', ...p } as any);
 const T = (id: string, group: Tracker['group'], name = id): Tracker => ({ id, name, icon: 'star', color: '#000', order: 0, group, createdAt: 1, updatedAt: 1 }) as Tracker;
@@ -39,13 +39,14 @@ describe('priorités et report automatique', () => {
     expect(await db.tasks.count()).toBe(3);
   });
 
-  it('« rapidement » reportée trop souvent rejoint « Plus tard » ; une échéance proche passe en « absolument »', async () => {
+  it('« rapidement » reportée 5 fois reste dans la journée, à trier (choix du 30/11) ; une échéance proche passe en « absolument »', async () => {
     const tired = await task({ title: 'Commander les lunettes', priority: 'should', date: '2026-11-24', postponeCount: DEMOTE_AFTER });
     const due = await task({ title: 'Déclaration', priority: 'could', date: '2026-11-24', dueDate: '2026-11-26' });
     await runRollover('2026-11-25');
     const tiredNow = (await db.tasks.get(tired.id))!;
-    expect(tiredNow.date).toBeUndefined();
-    expect(tiredNow.priority).toBe('could');
+    expect(tiredNow.date).toBe('2026-11-25');
+    expect(tiredNow.priority).toBe('should');
+    expect(isStuck(tiredNow)).toBe(true);
     expect((await db.tasks.get(due.id))!).toMatchObject({ date: '2026-11-25', priority: 'must' });
   });
 

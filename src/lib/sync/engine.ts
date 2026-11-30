@@ -91,16 +91,41 @@ export function waitFirstSync(ms: number) {
   return Promise.race([firstSync, new Promise<void>((r) => setTimeout(r, ms))]);
 }
 
+/** En attente de la prochaine synchro (ex. le report du lendemain attend de savoir ce que l'iPhone a coché). */
+let waiters: (() => void)[] = [];
+function release() {
+  const w = waiters;
+  waiters = [];
+  w.forEach((f) => f());
+}
+/**
+ * Lance une synchro et attend sa fin (au plus `ms`). Sans synchro configurée ou hors ligne : tout de suite.
+ */
+export function syncThen(ms: number): Promise<void> {
+  if (!active || (typeof navigator !== 'undefined' && navigator.onLine === false)) return Promise.resolve();
+  return new Promise((resolve) => {
+    let to: ReturnType<typeof setTimeout>;
+    const done = () => (clearTimeout(to), resolve());
+    to = setTimeout(() => ((waiters = waiters.filter((w) => w !== done)), resolve()), ms);
+    waiters.push(done);
+    schedule(0);
+  });
+}
+
 async function run() {
-  if (!active) return;
+  if (!active) return release();
   if (running) {
     again = true;
     return;
   }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     setState({ status: 'offline' });
+    release();
     return;
   }
+  // Seules les attentes déjà là au départ de ce tour sont servies par lui (il tirera leurs changements).
+  const mine = waiters;
+  waiters = [];
   running = true;
   setState({ status: 'syncing' });
   try {
@@ -112,6 +137,7 @@ async function run() {
     setState({ status: 'error', error: e?.message || String(e) });
   } finally {
     running = false;
+    mine.forEach((f) => f());
     if (again) {
       again = false;
       schedule(500);

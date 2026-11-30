@@ -56,6 +56,30 @@
   color-scheme: dark;
 }
 
+/* Framboise (ajouté le 30/11/2026 à la demande d'anais, à côté d'Ivoire et Velours) : sa palette d'origine,
+   rose-framboise tirant vers le violet (#A83278, #81265D, #C7A0C9, #F5DFEC, #FFF8FC, #382332).
+   Contrastes : accent 6,1:1 sur blanc, titres 9,5:1, texte 14:1, texte secondaire 6,3:1. */
+.framboise {
+  --c-rasp: 168 50 120;   /* #A83278 framboise */
+  --c-plum: 129 38 93;    /* #81265D prune, titres */
+  --c-mauve: 199 160 201; /* #C7A0C9 lilas */
+  --c-blush: 245 223 236; /* #F5DFEC rose pâle */
+  --c-cream: 255 248 252; /* #FFF8FC fond */
+  --c-ink: 56 35 50;      /* #382332 encre */
+  --c-soft: 120 82 108;   /* #78526C */
+  --c-card: 255 255 255;
+  --c-line: 236 214 228;  /* #ECD6E4 */
+  --c-sunk: 246 232 241;  /* #F6E8F1 */
+  --c-hero: 129 38 93;    /* #81265D */
+  --c-onhero: 255 240 248;
+  --c-misty: 240 212 230; /* #F0D4E6 */
+  --c-onaccent: 255 255 255;
+  --c-shadow: 56 35 50;
+  --c-bar: 129 38 93;
+  --c-onbar: 255 240 248;
+  --c-onbar-soft: 226 190 214;
+}
+
 html, body, #root { height: 100%; }
 body { overflow-x: clip; }
 body {
