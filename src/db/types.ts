@@ -9,6 +9,8 @@ export interface BaseRecord {
   deleted?: boolean;
   /** Horodatage par champ pour fusionner sans perte (dernier écrit gagne, champ par champ). */
   _ts?: Record<string, number>;
+  /** Horodatage par élément des listes (clé → ms ; négatif = retiré). Voir lib/sync/elements.ts. */
+  _el?: Record<string, Record<string, number>>;
 }
 
 export type ISODate = string; // 'YYYY-MM-DD'
