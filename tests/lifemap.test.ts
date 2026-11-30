@@ -90,4 +90,11 @@ describe('Film / série du journal → Films & livres', async () => {
     // Même titre mais autre type : un nouveau titre.
     expect(planWatch(all as any, 'Dune', 'serie', '2026-11-29').create).toBeTruthy();
   });
+  it('un film « à voir » vu dans la journée quitte la liste : ponctuation ignorée, type corrigé', () => {
+    const all = [M('s', 'Spider-Man : Across the Spider-Verse', 'film', 'envie'), M('f', 'Fleabag', 'serie', 'envie'), M('l', 'Dune', 'livre' as any, 'envie')];
+    expect(planWatch(all as any, 'spider man across the spider verse', 'film', '2026-11-29')).toEqual({ id: 's', patch: { status: 'fini', startedAt: '2026-11-29', finishedAt: '2026-11-29' } });
+    expect(planWatch(all as any, 'Fleabag', 'film', '2026-11-29')).toEqual({ id: 'f', patch: { status: 'fini', kind: 'film', startedAt: '2026-11-29', finishedAt: '2026-11-29' } });
+    // Un livre du même nom n'est jamais pris pour le film.
+    expect(planWatch(all as any, 'Dune', 'film', '2026-11-29').create).toBeTruthy();
+  });
 });

@@ -10,7 +10,7 @@ import { ConfirmButton, Field, GrowText, Segmented, Sheet, toast } from '../../c
 
 export const KIND_LABEL: Record<Media['kind'], string> = { film: 'Film', serie: 'Série', livre: 'Livre' };
 const KIND_ICON = { film: Clapperboard, serie: Tv, livre: BookOpen };
-export const STATUS_LABEL: Record<Media['status'], string> = { encours: 'En cours', afinir: 'À finir', envie: 'Envie', fini: 'Fini', abandon: 'Abandonné' };
+export const STATUS_LABEL: Record<Media['status'], string> = { encours: 'En cours', afinir: 'À finir', envie: 'À voir', fini: 'Vu / fini', abandon: 'Abandonné' };
 /** Commencé mais pas touché depuis tant de jours : on propose doucement de le ranger dans « À finir ». */
 export const STALE_DAYS = 14;
 
@@ -18,8 +18,8 @@ type Filter = 'encours' | 'afinir' | 'envie' | 'fini';
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'encours', label: 'En cours' },
   { value: 'afinir', label: 'À finir' },
-  { value: 'envie', label: 'Envies' },
-  { value: 'fini', label: 'Terminés' },
+  { value: 'envie', label: 'À voir' },
+  { value: 'fini', label: 'Vus & lus' },
 ];
 
 /** Passer à un statut : remplit la date de début / de fin si elle est vide (jamais écrasée). */
@@ -90,8 +90,6 @@ export function MediaShelf() {
       }
     }
   }, [all]);
-  // Ce que tu as fini ces 7 derniers jours (un film vu hier soir, par exemple) reste visible en haut d'« En cours ».
-  const recent = all.filter((m) => m.status === 'fini' && m.finishedAt && diffDays(today, m.finishedAt) <= 7).sort((a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || ''));
   const list = all
     .filter((m) => (filter === 'fini' ? m.status === 'fini' || m.status === 'abandon' : m.status === filter))
     .sort((a, b) => (filter === 'fini' ? (b.finishedAt || '').localeCompare(a.finishedAt || '') : b.updatedAt - a.updatedAt));
@@ -112,21 +110,7 @@ export function MediaShelf() {
         </button>
       </div>
 
-      {filter === 'encours' && recent.length > 0 && (
-        <div className="space-y-2 rounded-2xl border border-line bg-card p-3" data-testid="media-recent">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-soft">Vu ou lu cette semaine</div>
-          <div className="flex flex-wrap gap-1.5">
-            {recent.map((m) => (
-              <button key={m.id} className="chip" onClick={() => setOpen(m.id)} data-testid="media-recent-item">
-                {m.title}
-                {!m.rating && <span className="text-xs text-rasp">· à noter</span>}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {!list.length && !(filter === 'encours' && recent.length) && (
+      {!list.length && (
         <p className="py-6 text-center font-serif text-[17px] italic text-soft">
           {filter === 'encours'
             ? 'Rien en cours. Un film, une série, un livre ?'
@@ -134,7 +118,7 @@ export function MediaShelf() {
               ? 'Rien qui traîne. Bravo.'
               : filter === 'envie'
                 ? 'Note ici ce que tu as envie de voir ou de lire.'
-                : 'Tes films, séries et livres terminés arriveront ici.'}
+                : 'Les films vus et les livres finis arriveront ici.'}
         </p>
       )}
 
@@ -156,8 +140,13 @@ export function MediaShelf() {
                       {m.progress ? ` · ${m.progress}` : ''}
                       {m.status === 'abandon' ? ' · abandonné' : ''}
                       {m.startedAt && m.status !== 'fini' && m.status !== 'abandon' ? ` · depuis le ${fmt(m.startedAt, 'd MMM')}` : ''}
-                      {m.finishedAt && m.status === 'fini' ? ` · fini le ${fmt(m.finishedAt, 'd MMM yyyy')}` : ''}
+                      {m.finishedAt && m.status === 'fini' ? ` · ${m.kind === 'livre' ? 'fini' : 'vu'} le ${fmt(m.finishedAt, 'd MMM yyyy')}` : ''}
                     </span>
+                    {m.status === 'fini' && !m.rating && m.finishedAt && diffDays(today, m.finishedAt) <= 7 && (
+                      <span className="block text-xs font-medium text-rasp" data-testid="media-to-rate">
+                        À noter
+                      </span>
+                    )}
                     {m.rating ? (
                       <span className="mt-1 block">
                         <Stars value={m.rating} size={14} />
