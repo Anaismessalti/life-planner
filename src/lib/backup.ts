@@ -4,6 +4,7 @@ import { SYNC_TABLES, type BaseRecord, type TableName, type Task } from '../db/t
 import { addMonths, monthEnd, monthOf, todayISO } from './dates';
 import { financeOccurrencesIn, INCOME_TYPE_LABEL } from './finance';
 import { PRIORITY_LABEL } from './tasks';
+import { elementKey, isKeyedList } from './sync/elements';
 
 export interface Backup {
   app: 'life-planner';
@@ -36,17 +37,140 @@ export async function downloadBackup() {
   await setMeta('lastBackup', Date.now());
 }
 
-/** Ce que contient une sauvegarde, pour la montrer avant de restaurer. */
-export function describeBackup(text: string): { at: string; count: number } {
+/** Nom des tables tel qu'il apparaît à l'écran, pour expliquer un problème de sauvegarde. */
+export const TABLE_LABEL: Record<TableName, string> = {
+  tasks: 'Tâches et rendez-vous',
+  categories: 'Catégories',
+  projects: 'Projets',
+  incomes: 'Revenus',
+  fixedExpenses: 'Dépenses fixes',
+  payments: 'Prélèvements et versements',
+  expenses: 'Dépenses',
+  budgetCategories: 'Catégories du budget',
+  savings: 'Épargne',
+  collections: 'Rubriques des notes',
+  notes: 'Notes',
+  settings: 'Réglages et personnalisations',
+  trackers: 'Activités du journal',
+  daylogs: 'Journal',
+  contacts: 'Proches et lieux',
+  photos: 'Photos du jour',
+  media: 'Films et livres',
+  thoughts: 'Pensées en vrac',
+  groceries: 'Courses',
+};
+
+export type TableState = 'ok' | 'empty' | 'absent';
+export interface BackupCheck {
+  data: Backup;
+  at: string;
+  /** Éléments (non supprimés) qui seront restaurés. */
+  count: number;
+  /** Par table : présente, volontairement vide (elle videra la table) ou absente (ancienne sauvegarde, la table n'est pas touchée). */
+  tables: Record<TableName, TableState>;
+}
+
+export class BackupError extends Error {
+  constructor(
+    message: string,
+    public problems: string[] = [],
+  ) {
+    super(message);
+  }
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+const isStr = (v: unknown) => typeof v === 'string';
+
+/** Champs indispensables d'un élément non supprimé : sans eux l'écran ne peut pas l'afficher. */
+function rowProblem(name: TableName, r: Record<string, unknown>): string | undefined {
+  if (r.deleted !== undefined && typeof r.deleted !== 'boolean') return 'marque de suppression illisible';
+  if (r.createdAt !== undefined && !isNum(r.createdAt)) return 'date de création illisible';
+  if (r.deleted) return undefined;
+  switch (name) {
+    case 'tasks':
+      if (r.kind !== 'task' && r.kind !== 'event') return 'type (tâche ou rendez-vous) manquant';
+      if (!isStr(r.title)) return 'titre manquant';
+      if (r.subtasks !== undefined && !Array.isArray(r.subtasks)) return 'sous-tâches illisibles';
+      break;
+    case 'expenses':
+      if (!isNum(r.amount)) return 'montant manquant';
+      if (!isStr(r.date)) return 'date manquante';
+      break;
+    case 'daylogs':
+      if (!isStr(r.date)) return 'date manquante';
+      if (r.items !== undefined && !Array.isArray(r.items)) return 'activités illisibles';
+      break;
+    case 'projects':
+      if (!isStr(r.title)) return 'titre manquant';
+      break;
+  }
+  return undefined;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
+/**
+ * Vérifie TOUTE la sauvegarde avant la moindre écriture.
+ * Une table abîmée (pas une liste, lignes sans identifiant, doublons, champs indispensables manquants) fait refuser
+ * l'import entier : sinon les éléments « manquants » seraient pris pour des suppressions et partiraient en synchronisation.
+ */
+export function checkBackup(text: string): BackupCheck {
   let data: Backup;
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("Ce fichier n'est pas une sauvegarde valide.");
+    throw new BackupError("Ce fichier n'est pas une sauvegarde valide (il est illisible ou incomplet). Rien n'a été modifié.");
   }
-  if (data?.app !== 'life-planner' || !data.tables) throw new Error("Ce fichier n'est pas une sauvegarde du Life Planner.");
-  const count = Object.values(data.tables).reduce((n, rows) => n + (Array.isArray(rows) ? rows.filter((r) => r && !r.deleted).length : 0), 0);
-  return { at: data.exportedAt, count };
+  if (!isObj(data) || data.app !== 'life-planner' || !isObj(data.tables))
+    throw new BackupError("Ce fichier n'est pas une sauvegarde du Life Planner. Rien n'a été modifié.");
+  if (data.version !== 1) throw new BackupError("Cette sauvegarde vient d'une version inconnue de l'app. Rien n'a été modifié.");
+  const problems: string[] = [];
+  const tables = {} as Record<TableName, TableState>;
+  let count = 0;
+  for (const name of SYNC_TABLES) {
+    const rows = (data.tables as Record<string, unknown>)[name];
+    const label = TABLE_LABEL[name];
+    if (rows === undefined) {
+      tables[name] = 'absent';
+      continue;
+    }
+    if (!Array.isArray(rows)) {
+      problems.push(`« ${label} » n'est pas une liste lisible.`);
+      continue;
+    }
+    tables[name] = rows.length ? 'ok' : 'empty';
+    const ids = new Set<string>();
+    let noId = 0;
+    let dup = 0;
+    const bad = new Map<string, number>();
+    for (const r of rows) {
+      if (!isObj(r) || typeof r.id !== 'string' || !r.id) {
+        noId++;
+        continue;
+      }
+      if (ids.has(r.id)) dup++;
+      ids.add(r.id);
+      const p = rowProblem(name, r);
+      if (p) bad.set(p, (bad.get(p) || 0) + 1);
+      else if (!r.deleted) count++;
+    }
+    if (noId) problems.push(`« ${label} » : ${plural(noId, 'ligne abîmée', 'lignes abîmées')} (sans identifiant).`);
+    if (dup) problems.push(`« ${label} » : ${plural(dup, 'élément en double', 'éléments en double')}.`);
+    for (const [p, n] of bad) problems.push(`« ${label} » : ${p} (${plural(n, 'élément', 'éléments')}).`);
+  }
+  if (problems.length)
+    throw new BackupError(`Cette sauvegarde est abîmée : rien n'a été modifié et tes données actuelles sont intactes.\n${problems.join('\n')}`, problems);
+  const at = isStr(data.exportedAt) ? data.exportedAt : '';
+  return { data, at, count, tables };
+}
+
+/** Ce que contient une sauvegarde, pour la montrer avant de restaurer (lève une erreur claire si elle est abîmée). */
+export function describeBackup(text: string): { at: string; count: number; emptied: string[]; untouched: string[] } {
+  const c = checkBackup(text);
+  const names = (s: TableState) => SYNC_TABLES.filter((n) => c.tables[n] === s).map((n) => TABLE_LABEL[n]);
+  return { at: c.at, count: c.count, emptied: names('empty'), untouched: names('absent') };
 }
 
 /** Revenir à l'état d'avant la dernière restauration. */
@@ -62,36 +186,43 @@ export function lastBackup() {
   return getMeta<number | null>('lastBackup', null);
 }
 
+/** Horodatages d'une liste à éléments restaurée : présents = maintenant, connus mais absents = retirés maintenant. */
+function restoreElements(value: unknown, known: (Record<string, number> | undefined)[], t: number): Record<string, number> | undefined {
+  if (!isKeyedList(value)) return undefined;
+  const out: Record<string, number> = {};
+  for (const k of known) for (const key of Object.keys(k || {})) out[key] = -t;
+  for (const e of (value as unknown[]) || []) out[elementKey(e)!] = t;
+  return Object.keys(out).length ? out : undefined;
+}
+
 /**
  * Restaure une sauvegarde : remplace les données actuelles.
- * Les enregistrements sont ré-horodatés pour que la restauration l'emporte aussi sur les autres appareils synchronisés.
+ * Le fichier est vérifié en entier AVANT toute écriture : s'il est abîmé, rien ne change (données, file de synchronisation).
+ * Une table vide dans le fichier vide la table ; une table absente (ancienne sauvegarde) n'est pas touchée.
+ * Les enregistrements sont ré-horodatés (champs ET éléments des listes) pour que la restauration l'emporte
+ * aussi sur les autres appareils synchronisés.
  */
 export async function importBackup(text: string): Promise<number> {
-  let data: Backup;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error("Ce fichier n'est pas une sauvegarde valide.");
-  }
-  if (data?.app !== 'life-planner' || !data.tables) throw new Error("Ce fichier n'est pas une sauvegarde du Life Planner.");
+  const { data, tables } = checkBackup(text);
   // Filet de sécurité : l'état actuel est gardé sur l'appareil avant d'être remplacé (pour « Annuler »).
   // Si cette copie est impossible (plus de place), on ne remplace rien.
+  const before = await exportAll();
   try {
-    await db.meta.put({ key: 'preImportBackup', value: { at: Date.now(), data: await exportAll() } });
+    await db.meta.put({ key: 'preImportBackup', value: { at: Date.now(), data: before } });
   } catch {
-    throw new Error("Pas assez de place sur l'appareil pour garder une copie de sécurité : rien n'a été remplacé.");
+    throw new BackupError("Pas assez de place sur l'appareil pour garder une copie de sécurité : rien n'a été remplacé.");
   }
   const t = now();
   let count = 0;
   await db.transaction('rw', [...SYNC_TABLES.map((n) => db.table_(n)), db.outbox], async () => {
     for (const name of SYNC_TABLES) {
-      // Une table absente du fichier est laissée telle quelle (jamais effacée)
-      if (!Array.isArray(data.tables[name])) continue;
-      // On ignore les lignes abîmées (sans identifiant) au lieu de faire échouer toute la restauration.
-      const incoming = (data.tables[name] as BaseRecord[]).filter((r) => r && typeof r === 'object' && typeof r.id === 'string' && r.id);
+      // Une table absente du fichier (ancienne sauvegarde) est laissée telle quelle (jamais effacée)
+      if (tables[name] === 'absent') continue;
+      const incoming = data.tables[name] as BaseRecord[];
       const ids = new Set(incoming.map((r) => r.id));
       const table = db.table_(name as TableName);
-      for (const cur of await table.toArray()) {
+      const current = new Map((await table.toArray()).map((r) => [r.id, r]));
+      for (const cur of current.values()) {
         if (!ids.has(cur.id) && !cur.deleted) {
           const ts = { ...(cur._ts || {}), deleted: t };
           const rec = { ...cur, deleted: true, updatedAt: t, _ts: ts };
@@ -100,10 +231,19 @@ export async function importBackup(text: string): Promise<number> {
         }
       }
       for (const r of incoming) {
+        const cur = current.get(r.id);
         const ts: Record<string, number> = {};
-        for (const k of Object.keys(r)) if (!['id', 'createdAt', 'updatedAt', '_ts'].includes(k)) ts[k] = t;
-        if (!r.deleted) ts.deleted = t;
-        const rec = { ...r, updatedAt: t, _ts: ts };
+        // Tous les champs connus (du fichier ET de la version actuelle) : un champ absent du fichier l'emporte
+        // aussi ailleurs, sinon l'ancienne valeur reviendrait à la synchronisation.
+        const fields = new Set([...Object.keys(r), ...Object.keys(cur || {}), ...Object.keys(cur?._ts || {}), ...Object.keys(r._ts || {}), 'deleted']);
+        for (const k of fields) if (!['id', 'createdAt', 'updatedAt', '_ts', '_el'].includes(k)) ts[k] = t;
+        const el: Record<string, Record<string, number>> = {};
+        for (const f of new Set([...Object.keys(r._el || {}), ...Object.keys(cur?._el || {}), ...Object.keys(r).filter((k) => Array.isArray((r as any)[k]))])) {
+          const s = restoreElements((r as any)[f], [r._el?.[f], cur?._el?.[f]], t);
+          if (s) el[f] = s;
+        }
+        const { _el: _drop, ...rest } = r;
+        const rec = { ...rest, updatedAt: t, _ts: ts, ...(Object.keys(el).length ? { _el: el } : {}) };
         await table.put(rec);
         await db.outbox.put({ key: `${name}/${rec.id}`, table: name, id: rec.id, updatedAt: t });
         if (!r.deleted) count++;
