@@ -9,7 +9,7 @@ const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+
 
 /**
  * Export .ics pour le Calendrier Apple : les rappels natifs d'iOS fonctionnent ensuite
- * même quand le Life Planner est fermé ou hors ligne.
+ * même quand Plan & Bloom est fermé ou hors ligne.
  */
 export async function buildICS(remindMin = 30): Promise<string> {
   const from = addDays(todayISO(), -7);
@@ -20,7 +20,7 @@ export async function buildICS(remindMin = 30): Promise<string> {
     fixed: (await db.fixedExpenses.toArray()).filter((x) => !x.deleted),
     payments: await db.payments.toArray(),
   };
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Life Planner//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Life Planner'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plan & Bloom//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Plan & Bloom'];
   const ds = stamp();
   for (const t of tasks) {
     // UID fixe + SEQUENCE/LAST-MODIFIED : un nouvel import met à jour le même événement au lieu d'en créer un autre.

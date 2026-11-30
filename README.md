@@ -1,4 +1,4 @@
-# Life Planner
+# Plan & Bloom
 
 Application personnelle (PWA) installable sur iPhone, iPad et Mac : journée, calendrier, projets, budget, notes et inspirations. Entièrement en français, gratuite, utilisable hors ligne.
 

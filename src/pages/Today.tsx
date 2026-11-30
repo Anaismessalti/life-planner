@@ -1,6 +1,7 @@
 // Aujourd'hui : ce qui compte maintenant, sans salutation ni décor inutile.
 // Ordre : ce qui demande une réponse, la journée (rendez-vous puis tâches), les habitudes, ce qui arrive, le journal.
 // Le soir, le journal remonte en premier.
+import BrandMark from '../components/BrandMark';
 import { AlertCircle, CalendarClock, ChevronRight, Settings as Cog } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EveningCard, EveningRitual, OnThisDay } from '../components/Memories';
@@ -113,9 +114,10 @@ export function TodayPage() {
       </header>
 
       {/* Le seul bloc sombre de l'écran : ce qui compte maintenant, en une phrase. */}
-      <div className="anim-rise card-hero px-5 py-4" data-testid="today-summary">
-        <div className="font-serif text-[26px] font-semibold leading-tight">{summary}</div>
-        <div className="mt-1 text-sm text-misty dark:text-onhero/75">
+      <div className="anim-rise card-hero relative overflow-hidden px-5 py-4" data-testid="today-summary">
+        <BrandMark className="pointer-events-none absolute right-3 top-1/2 h-20 w-20 -translate-y-1/2 text-onhero opacity-90 md:h-[4.5rem] md:w-[4.5rem]" />
+        <div className="relative pr-20 font-serif text-[26px] font-semibold leading-tight">{summary}</div>
+        <div className="relative mt-1 pr-20 text-sm text-misty dark:text-onhero/75">
           {nextEvent ? (
             <>
               Prochain rendez-vous à {nextEvent.time} · <span className="font-medium">{nextEvent.title}</span>

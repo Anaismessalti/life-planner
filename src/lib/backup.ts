@@ -124,7 +124,7 @@ export function checkBackup(text: string): BackupCheck {
     throw new BackupError("Ce fichier n'est pas une sauvegarde valide (il est illisible ou incomplet). Rien n'a été modifié.");
   }
   if (!isObj(data) || data.app !== 'life-planner' || !isObj(data.tables))
-    throw new BackupError("Ce fichier n'est pas une sauvegarde du Life Planner. Rien n'a été modifié.");
+    throw new BackupError("Ce fichier n'est pas une sauvegarde de Plan & Bloom. Rien n'a été modifié.");
   if (data.version !== 1) throw new BackupError("Cette sauvegarde vient d'une version inconnue de l'app. Rien n'a été modifié.");
   const problems: string[] = [];
   const tables = {} as Record<TableName, TableState>;

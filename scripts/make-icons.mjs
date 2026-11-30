@@ -1,7 +1,8 @@
-// Génère les icônes PNG (iPhone, iPad, Mac, Android) à partir de public/favicon.svg.
+// Génère les icônes PNG (iPhone, iPad, Mac, Android) à partir de scripts/icon-source.svg (tournesol sur fond fleuri).
+// public/favicon.svg en est la version légère, sans la photo du fond.
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
-const svg = readFileSync(new URL('../public/favicon.svg', import.meta.url), 'utf8');
+const svg = readFileSync(new URL('./icon-source.svg', import.meta.url), 'utf8');
 const out = (n) => new URL(`../public/icons/${n}`, import.meta.url).pathname;
 const browser = await chromium.launch();
 const page = await browser.newPage();
@@ -9,7 +10,7 @@ async function render(name, size, { maskable = false, square = false } = {}) {
   await page.setViewportSize({ width: size, height: size });
   let s = svg;
   if (square || maskable) s = s.replace('rx="112"', 'rx="0"');
-  const inner = maskable ? `<div style="width:100%;height:100%;background:linear-gradient(135deg,#8A1E38,#5C0F24 50%,#300A14);display:flex;align-items:center;justify-content:center"><div style="width:80%;height:80%">${s.replace('rx="0" fill="url(#bg)"', 'rx="0" fill="none"')}</div></div>` : s;
+  const inner = maskable ? `<div style="width:100%;height:100%;background:#4F0A1A;display:flex;align-items:center;justify-content:center"><div style="width:80%;height:80%">${s.replace('rx="0" fill="url(#bg)"', 'rx="0" fill="none"')}</div></div>` : s;
   await page.setContent(`<html><body style="margin:0;background:transparent"><div style="width:${size}px;height:${size}px">${inner.replace('<svg ', '<svg width="100%" height="100%" ')}</div></body></html>`);
   await page.screenshot({ path: out(name), omitBackground: !square && !maskable, clip: { x: 0, y: 0, width: size, height: size } });
 }

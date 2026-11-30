@@ -1,3 +1,4 @@
+import BrandMark from '../components/BrandMark';
 import { FORMS, formOf } from '../lib/lifeforms';
 import type { TrackerForm } from '../db/types';
 import { GROUP_LABEL, GROUP_ORDER } from '../lib/journal';
@@ -116,7 +117,10 @@ export function SettingsPage() {
             </ConfirmButton>
             <p className="text-xs text-soft">Pense à faire une sauvegarde avant. Les données déjà synchronisées restent sur ton compte Firebase.</p>
           </Card>
-          <p className="text-center text-xs text-soft">Life Planner · version {__APP_VERSION__}</p>
+          <div className="flex flex-col items-center gap-1 pb-2 text-soft">
+            <BrandMark className="h-14 w-14 text-plum" />
+            <p className="text-center text-xs">Plan &amp; Bloom · version {__APP_VERSION__}</p>
+          </div>
         </div>
       </div>
     </div>
@@ -241,7 +245,7 @@ function NotificationsCard() {
     setPerm(r);
     if (r === 'granted') {
       save({ enabled: true });
-      show('Notifications activées', 'Tu recevras tes rappels du Life Planner.');
+      show('Notifications activées', 'Tu recevras tes rappels de Plan & Bloom.');
     }
   };
   return (
@@ -285,7 +289,7 @@ function NotificationsCard() {
         </>
       )}
       <div className="rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
-        <strong>Bon à savoir sur iPhone :</strong> une application web ne peut pas réveiller ton téléphone toute seule sans serveur payant. Les rappels sont donc envoyés quand le Life Planner est
+        <strong>Bon à savoir sur iPhone :</strong> une application web ne peut pas réveiller ton téléphone toute seule sans serveur payant. Les rappels sont donc envoyés quand Plan &amp; Bloom est
         ouvert ou vient d'être utilisé, et le récapitulatif s'affiche à la prochaine ouverture. Pour des alarmes fiables même app fermée et hors ligne, exporte tes rendez-vous vers le Calendrier
         d'Apple ci-dessous : ce sont alors les rappels natifs d'iOS qui sonnent.
       </div>
