@@ -95,11 +95,9 @@ function DayCard({ d, q, photo }: { d: ReadDay; q: string; photo: boolean }) {
         )}
         {photo && <Photo date={d.date} />}
         {d.text && (
-          <div
-            className="rounded-2xl border border-line px-4 py-3"
-            style={{ backgroundColor: 'rgb(var(--c-card))', backgroundImage: 'repeating-linear-gradient(transparent 0 27px, rgb(var(--c-line) / 0.7) 27px 28px)', backgroundPositionY: '10px' }}
-          >
-            <p className="read-text text-[16px] leading-7 text-ink" data-testid="read-text">
+          // Le texte du jour, posé tel quel sur la page : ni cadre ni lignes de cahier qui le coupent.
+          <div className="px-1 pt-1">
+            <p className="read-text text-[17px] !leading-[1.65] text-ink" data-testid="read-text">
               <Hl text={d.text} q={q} />
             </p>
           </div>
