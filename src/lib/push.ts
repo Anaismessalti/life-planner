@@ -8,7 +8,7 @@ import { getPrefs, planReminders } from './notify';
  * (Cloudflare, gratuit) l'abonnement de cet appareil et la liste de ses rappels des 7 prochains jours.
  * Le service les envoie à l'heure exacte à tous les appareils connectés au même compte.
  */
-export const PUSH_URL = '';
+export const PUSH_URL = 'https://plan-bloom-rappels.anais-messalti-liad.workers.dev';
 
 export const pushUrl = async () => (await getMeta<string>('pushUrl', '')) || PUSH_URL;
 export const pushSupported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
