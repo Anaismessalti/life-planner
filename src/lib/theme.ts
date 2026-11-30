@@ -12,5 +12,5 @@ export function applyTheme(t: Theme = getTheme()) {
   } catch {}
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1F1418' : '#F4F3EB');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#2A0811' : '#F6EEE3');
 }

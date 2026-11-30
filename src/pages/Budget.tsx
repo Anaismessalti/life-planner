@@ -64,7 +64,7 @@ function Stat({ label, value, sub, tone }: { label: string; value: number; sub?:
   return (
     <div className="card p-3.5">
       <div className="label">{label}</div>
-      <div className={`mt-1 font-serif text-2xl font-semibold ${tone === 'plus' ? 'text-[#6B4FA0] dark:text-[#C9B3F0]' : 'text-plum'}`}>{eur(value)}</div>
+      <div className={`mt-1 font-serif text-2xl font-semibold ${tone === 'plus' ? 'text-sageink' : 'text-plum'}`}>{eur(value)}</div>
       {sub && <div className="text-xs text-soft">{sub}</div>}
     </div>
   );
@@ -85,9 +85,7 @@ function Overview({ s, month, today }: { s: MonthSummary; month: string; today: 
 
   return (
     <div className="space-y-6">
-      <div className="anim-rise relative overflow-hidden rounded-3xl p-5 text-white shadow-lift" style={{ background: 'linear-gradient(135deg, #A83278, #81265D 60%, #6a1f4d)' }}>
-        <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-white/10" />
-        <div className="pointer-events-none absolute -bottom-12 right-16 h-28 w-28 rounded-full bg-white/5" />
+      <div className="card-hero anim-rise relative overflow-hidden !rounded-3xl p-5 text-onhero">
         <div className="relative text-xs font-medium uppercase tracking-wider text-white/75">Reste à vivre du mois</div>
         <div className="relative mt-1 font-serif text-5xl font-semibold" data-testid="remaining">{eur(s.remainingForecast)}</div>
         {/* Tant qu'aucun revenu du mois n'est confirmé, le « réel » serait négatif sans raison : on l'explique au lieu d'alarmer. */}
@@ -270,7 +268,7 @@ function IncomesTab({ month }: { month: string }) {
                 {i.endDate ? (i.endDate < todayISO() ? ` · terminé le ${fmt(i.endDate, 'd MMM yyyy')}` : ` · jusqu’au ${fmt(i.endDate, 'd MMM yyyy')}`) : ''}
               </div>
             </div>
-            <div className="font-semibold text-[#6B4FA0] dark:text-[#C9B3F0]">{eur(i.amount)}</div>
+            <div className="font-semibold text-sageink">{eur(i.amount)}</div>
           </button>
         ))}
       </Section>
@@ -418,7 +416,7 @@ function MoreTab({ month }: { month: string }) {
             {hist.map((h) => (
               <div key={h.month} className="flex flex-1 flex-col items-center gap-1">
                 <div className="flex h-32 w-full items-end justify-center gap-1">
-                  <div className="w-1/3 rounded-t-md bg-[#8E6BB0]/70" style={{ height: `${(h.incomePlanned / max) * 100}%` }} title={`Revenus ${eur(h.incomePlanned)}`} />
+                  <div className="w-1/3 rounded-t-md bg-sage/70" style={{ height: `${(h.incomePlanned / max) * 100}%` }} title={`Revenus ${eur(h.incomePlanned)}`} />
                   <div className="w-1/3 rounded-t-md bg-rasp/80" style={{ height: `${((h.fixedPlanned + h.variable) / max) * 100}%` }} title={`Dépenses ${eur(h.fixedPlanned + h.variable)}`} />
                 </div>
                 <span className={`text-[11px] ${h.month === month ? 'font-semibold text-rasp' : 'text-soft'}`}>{fmt(`${h.month}-01`, 'MMM')}</span>
@@ -427,7 +425,7 @@ function MoreTab({ month }: { month: string }) {
           </div>
           <div className="mt-3 flex gap-4 text-xs text-soft">
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#8E6BB0]" /> Revenus
+              <span className="h-2 w-2 rounded-full bg-sage" /> Revenus
             </span>
             <span className="flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-rasp" /> Dépenses

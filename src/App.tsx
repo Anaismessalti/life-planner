@@ -119,15 +119,15 @@ export function App() {
   return (
     <div className="bg-app min-h-full">
       {/* Barre latérale : iPad et Mac */}
-      <aside className="pt-safe fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line/70 bg-cream/70 px-4 pb-6 backdrop-blur-xl md:flex lg:w-64">
+      <aside className="pt-safe fixed inset-y-0 left-0 z-30 hidden w-60 flex-col velvet px-4 pb-6 md:flex lg:w-64">
         <div className="flex items-center gap-2.5 px-2 pb-6 pt-6">
           <img src="icons/icon-192.png" alt="" className="h-9 w-9 rounded-xl shadow-soft" />
-          <div className="font-serif text-2xl font-semibold text-plum">Life Planner</div>
+          <div className="font-serif text-2xl text-onbar">Life Planner</div>
           <span className="ml-auto">
             <SyncDot />
           </span>
         </div>
-        <button className="btn-primary mb-5 w-full" onClick={() => openEditor({ type: 'quick' })} data-testid="fab-desktop">
+        <button className="btn mb-5 w-full bg-onbar text-bar" onClick={() => openEditor({ type: 'quick' })} data-testid="fab-desktop">
           <Plus size={18} /> Ajouter
         </button>
         <nav className="space-y-1">
@@ -135,7 +135,7 @@ export function App() {
             <button
               key={n.route}
               onClick={() => navigate(n.route)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive(n, route) ? 'bg-card text-rasp ring-1 ring-line' : 'text-plum/80 hover:bg-blush/60'}`}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive(n, route) ? 'bg-onbar/15 text-onbar ring-1 ring-onbar/25' : 'text-onbarsoft hover:bg-onbar/10'}`}
               aria-current={isActive(n, route) ? 'page' : undefined}
               data-testid={`tab-${n.route}`}
             >
@@ -143,7 +143,7 @@ export function App() {
             </button>
           ))}
         </nav>
-        <div className="mt-auto hidden px-2 text-xs text-soft [@media(hover:hover)_and_(pointer:fine)]:block">Astuce : touche « N » pour ajouter</div>
+        <div className="mt-auto hidden px-2 text-xs text-onbarsoft [@media(hover:hover)_and_(pointer:fine)]:block">Astuce : touche « N » pour ajouter</div>
       </aside>
 
       <main className="pt-safe mx-auto max-w-6xl px-4 pb-32 pt-6 md:pb-12 md:pl-[17rem] md:pr-8 lg:pl-[18.5rem]">
@@ -157,7 +157,7 @@ export function App() {
       </main>
 
       {/* Barre inférieure : iPhone (3 rubriques, le bouton +, 3 rubriques : parfaitement centré) */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-cream/85 backdrop-blur-xl md:hidden">
+      <nav className="velvet pb-safe fixed inset-x-0 bottom-0 z-30 shadow-[0_-8px_24px_-12px_rgb(var(--c-shadow)/0.45)] md:hidden">
         <div className="mx-auto grid max-w-md grid-cols-5 items-stretch">
           {NAV.slice(0, 2).map((n) => (
             <TabButton key={n.route} {...n} active={isActive(n, route)} />
@@ -165,8 +165,7 @@ export function App() {
           <div className="flex justify-center">
             <button
               onClick={() => openEditor({ type: 'quick' })}
-              className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full text-onaccent shadow-lift transition active:scale-90"
-              style={{ background: 'rgb(var(--c-rasp))' }}
+              className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full bg-onbar text-bar shadow-lift ring-4 ring-bar transition active:scale-90"
               aria-label="Ajouter"
               data-testid="fab"
             >
@@ -193,12 +192,12 @@ function TabButton({ route, label, icon: I, active }: { route: Route; label: str
   return (
     <button
       onClick={() => navigate(route)}
-      className={`flex min-w-0 flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-medium tracking-tight ${active ? 'text-rasp' : 'text-ink/70'}`}
+      className={`flex min-w-0 flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-medium tracking-tight ${active ? 'text-onbar' : 'text-onbarsoft'}`}
       aria-current={active ? 'page' : undefined}
       data-testid={`tab-${route}`}
     >
       <I size={22} strokeWidth={active ? 2.2 : 1.6} />
-      <span className="max-w-full truncate">{label}</span>
+      <span className={`max-w-full truncate ${active ? 'border-b border-onbar/70' : 'border-b border-transparent'}`}>{label}</span>
     </button>
   );
 }

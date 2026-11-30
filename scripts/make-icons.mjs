@@ -9,7 +9,7 @@ async function render(name, size, { maskable = false, square = false } = {}) {
   await page.setViewportSize({ width: size, height: size });
   let s = svg;
   if (square || maskable) s = s.replace('rx="112"', 'rx="0"');
-  const inner = maskable ? `<div style="width:100%;height:100%;background:linear-gradient(135deg,#D9A8CF,#A83278 50%,#81265D);display:flex;align-items:center;justify-content:center"><div style="width:80%;height:80%">${s.replace('rx="0" fill="url(#bg)"', 'rx="0" fill="none"')}</div></div>` : s;
+  const inner = maskable ? `<div style="width:100%;height:100%;background:linear-gradient(135deg,#8A1E38,#5C0F24 50%,#300A14);display:flex;align-items:center;justify-content:center"><div style="width:80%;height:80%">${s.replace('rx="0" fill="url(#bg)"', 'rx="0" fill="none"')}</div></div>` : s;
   await page.setContent(`<html><body style="margin:0;background:transparent"><div style="width:${size}px;height:${size}px">${inner.replace('<svg ', '<svg width="100%" height="100%" ')}</div></body></html>`);
   await page.screenshot({ path: out(name), omitBackground: !square && !maskable, clip: { x: 0, y: 0, width: size, height: size } });
 }

@@ -76,8 +76,8 @@ export function SettingsPage() {
                 applyTheme(t);
               }}
               options={[
-                { value: 'light', label: <span className="inline-flex items-center gap-1"><Sun size={14} /> Clair</span> },
-                { value: 'dark', label: <span className="inline-flex items-center gap-1"><Moon size={14} /> Sombre</span> },
+                { value: 'light', label: <span className="inline-flex items-center gap-1"><Sun size={14} /> Ivoire</span> },
+                { value: 'dark', label: <span className="inline-flex items-center gap-1"><Moon size={14} /> Velours</span> },
                 { value: 'auto', label: 'Auto' },
               ]}
             />

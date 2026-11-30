@@ -65,7 +65,7 @@ function DayCard({ d, q, photo }: { d: ReadDay; q: string; photo: boolean }) {
       {/* En-tête façon page de calendrier : la couleur suit l'humeur du jour. */}
       <header className="relative flex items-center gap-3 px-4 py-3 text-white" style={{ background: `linear-gradient(120deg, ${tone}, ${tone}CC 55%, #F1B6CA)` }}>
         <span className="sr-only">{capitalize(fmt(d.date, 'EEEE d MMMM yyyy'))}</span>
-        <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-white/90 text-plum shadow-soft">
+        <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-white/90 text-[#4F0A1A] shadow-soft">
           <span className="text-[10px] font-semibold uppercase leading-none tracking-wider">{fmt(d.date, 'EEE')}</span>
           <span className="font-serif text-2xl font-bold leading-none">{fmt(d.date, 'd')}</span>
         </div>
@@ -79,7 +79,7 @@ function DayCard({ d, q, photo }: { d: ReadDay; q: string; photo: boolean }) {
           )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          {mood && <span className="rounded-full bg-white/90 px-2.5 py-0.5 font-serif text-sm italic text-plum">{mood.label}</span>}
+          {mood && <span className="rounded-full bg-white/90 px-2.5 py-0.5 font-serif text-sm italic text-[#4F0A1A]">{mood.label}</span>}
           {d.hendaye && <span className="rounded-full bg-[#443025] px-2 py-0.5 text-[10px] font-semibold tracking-widest text-white">HENDAYE</span>}
         </div>
       </header>

@@ -52,7 +52,7 @@ export function wrappedCards(a: Analytics, prev: Analytics): WrappedCard[] {
   return out;
 }
 
-const SERIF = '"Cormorant Garamond", Georgia, serif';
+const SERIF = '"DM Serif Display", Georgia, serif';
 const SANS = '"DM Sans", system-ui, -apple-system, sans-serif';
 
 function fitText(ctx: CanvasRenderingContext2D, text: string, font: (px: number) => string, max: number, start: number) {
@@ -74,14 +74,14 @@ export async function drawWrapped(cards: WrappedCard[]): Promise<Blob> {
   c.height = H;
   const ctx = c.getContext('2d')!;
   try {
-    await Promise.all([document.fonts.load(`600 80px ${SERIF}`), document.fonts.load(`italic 500 80px ${SERIF}`), document.fonts.load(`500 30px ${SANS}`)]);
+    await Promise.all([document.fonts.load(`400 80px ${SERIF}`), document.fonts.load(`italic 400 80px ${SERIF}`), document.fonts.load(`500 30px ${SANS}`)]);
   } catch {
     /* polices système en secours */
   }
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#382332');
-  bg.addColorStop(0.45, '#81265D');
-  bg.addColorStop(1, '#E0789E');
+  bg.addColorStop(0, '#300A14');
+  bg.addColorStop(0.45, '#4F0A1A');
+  bg.addColorStop(1, '#9A3446');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   // halos nacrés
@@ -103,7 +103,7 @@ export async function drawWrapped(cards: WrappedCard[]): Promise<Blob> {
   ctx.textBaseline = 'alphabetic';
   ctx.fillText('YOUR LIFE, WRAPPED', 96, 190);
   ctx.fillStyle = '#fff';
-  const px = fitText(ctx, intro?.big || '', (p) => `600 ${p}px ${SERIF}`, W - 192, 112);
+  const px = fitText(ctx, intro?.big || '', (p) => `400 ${p}px ${SERIF}`, W - 192, 112);
   ctx.fillText(intro?.big || '', 96, 190 + px + 20);
   ctx.fillStyle = 'rgba(255,255,255,0.78)';
   ctx.font = `400 32px ${SANS}`;
@@ -125,14 +125,14 @@ export async function drawWrapped(cards: WrappedCard[]): Promise<Blob> {
     ctx.arc(140, y + (rowH - 22) / 2, 22, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#fff';
-    const bp = fitText(ctx, card.big, (p) => `${card.italic ? 'italic 500' : '600'} ${p}px ${SERIF}`, W - 340, 72);
+    const bp = fitText(ctx, card.big, (p) => `${card.italic ? 'italic 400' : '400'} ${p}px ${SERIF}`, W - 340, 72);
     ctx.fillText(card.big, 196, y + 30 + bp * 0.8);
     ctx.fillStyle = 'rgba(255,255,255,0.78)';
     ctx.font = `500 26px ${SANS}`;
     ctx.fillText(card.small.toUpperCase(), 198, y + 30 + bp * 0.8 + 46);
   });
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.font = `italic 500 40px ${SERIF}`;
+  ctx.font = `italic 400 40px ${SERIF}`;
   ctx.textAlign = 'center';
   ctx.fillText('Life Planner', W / 2, H - 90);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('image'))), 'image/png'));

@@ -281,7 +281,7 @@ export function FeelingsPicker({ date, value, part = 'all' }: { date: ISODate; v
           style={
             hend
               ? {
-                  background: 'linear-gradient(120deg, #382332, #81265D 60%, #A83278)',
+                  background: 'linear-gradient(120deg, #300A14, #4F0A1A 60%, #7A1631)',
                 }
               : undefined
           }
@@ -636,7 +636,7 @@ export function ScoreRow({ value, onChange, testid }: { value?: number; onChange
             onClick={() => onChange(on ? undefined : v)}
             className={`flex h-9 items-center justify-center rounded-full font-serif text-[15px] font-semibold transition active:scale-90 ${on ? 'text-white shadow-soft' : lit ? 'text-plum' : 'text-soft'}`}
             style={{
-              background: on ? 'linear-gradient(140deg,#A83278,#81265D)' : lit ? 'rgb(var(--c-blush))' : 'rgb(var(--c-blush) / 0.4)',
+              background: on ? 'linear-gradient(140deg,#7A1631,#4F0A1A)' : lit ? 'rgb(var(--c-blush))' : 'rgb(var(--c-blush) / 0.4)',
             }}
             data-testid={`${testid}-${v}`}
           >

@@ -320,7 +320,7 @@ export function EveningCard({ today, log, onOpen }: { today: ISODate; log?: DayL
     );
   }
   return (
-    <button className="flex w-full items-center gap-3 rounded-2xl p-4 text-left text-white shadow-lift" style={{ background: 'linear-gradient(120deg, #382332, #81265D 60%, #A83278)' }} onClick={onOpen} data-testid="evening-ritual-open">
+    <button className="flex w-full items-center gap-3 rounded-2xl p-4 text-left text-white shadow-lift" style={{ background: 'linear-gradient(120deg, #300A14, #4F0A1A 60%, #7A1631)' }} onClick={onOpen} data-testid="evening-ritual-open">
       <Moon size={22} className="shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block font-serif text-xl italic">Fermer ma journée</span>

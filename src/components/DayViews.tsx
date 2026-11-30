@@ -260,7 +260,7 @@ function PaymentRow({ o, onToggle }: { o: Occurrence; onToggle: (o: Occurrence) 
   const diff = o.confirmed !== undefined && o.confirmed !== o.planned;
   return (
     <div className="flex items-center gap-3 rounded-2xl border border-line/70 bg-card px-3.5 py-2.5 shadow-soft" data-testid="payment-row">
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${income ? 'bg-[#EFE8F8] text-[#6B4FA0] dark:bg-[#2E2240] dark:text-[#C9B3F0]' : 'bg-blush text-plum'}`}>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${income ? 'bg-sagetint text-sageink' : 'bg-blush text-plum'}`}>
         <Receipt size={15} />
       </span>
       <div className="min-w-0 flex-1">
@@ -287,7 +287,7 @@ function PaymentRow({ o, onToggle }: { o: Occurrence; onToggle: (o: Occurrence) 
         </form>
       ) : (
         <button
-          className={`text-sm font-semibold underline decoration-dotted underline-offset-4 ${income ? 'text-[#6B4FA0] dark:text-[#C9B3F0]' : 'text-plum'}`}
+          className={`text-sm font-semibold underline decoration-dotted underline-offset-4 ${income ? 'text-sageink' : 'text-plum'}`}
           onClick={() => {
             if (o.orphan) return;
             setTxt(String(o.confirmed ?? o.planned).replace('.', ','));
