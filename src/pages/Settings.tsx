@@ -2,7 +2,7 @@ import { FORMS, formOf } from '../lib/lifeforms';
 import type { TrackerForm } from '../db/types';
 import { GROUP_LABEL, GROUP_ORDER } from '../lib/journal';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowDown, ArrowUp, Bell, Cloud, Download, Moon, Palette, Plus, RefreshCw, ShieldCheck, Sun, Sunrise, Trash2, Upload, User } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, Cloud, Download, Palette, Plus, RefreshCw, ShieldCheck, Sunrise, Trash2, Upload, User } from 'lucide-react';
 import { PrayerSheet, usePrayerSettings } from '../components/Prayers';
 import { todayISO } from '../lib/dates';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -70,14 +70,16 @@ export function SettingsPage() {
 
           <Card icon={<Palette size={18} />} title="Apparence">
             <Segmented
+              className="[&>button]:flex-auto"
               value={theme}
               onChange={(t) => {
                 setTheme(t);
                 applyTheme(t);
               }}
               options={[
-                { value: 'light', label: <span className="inline-flex items-center gap-1"><Sun size={14} /> Ivoire</span> },
-                { value: 'dark', label: <span className="inline-flex items-center gap-1"><Moon size={14} /> Velours</span> },
+                { value: 'light', label: 'Ivoire' },
+                { value: 'dark', label: 'Velours' },
+                { value: 'framboise', label: 'Framboise' },
                 { value: 'auto', label: 'Auto' },
               ]}
             />

@@ -42,8 +42,14 @@ export function needsOutcome(t: Task, today: ISODate, nowMin?: number) {
 export const postponeCount = (t: Task) => t.postponeCount ?? (t.postponeHistory?.length || 0);
 /** Au-delà, une tâche « absolument » mérite d'être triée (garder, déplacer, abandonner). */
 export const STUCK_AFTER = 3;
-/** Une tâche « rapidement » reportée autant de fois passe en « sans urgence » (liste Plus tard). */
+/**
+ * Une tâche « rapidement » reportée autant de fois : on te demande quoi en faire (garder pour demain,
+ * choisir une date, ranger dans « Plus tard »). Choix d'anais le 30/11/2026 : plus de bascule automatique.
+ */
 export const DEMOTE_AFTER = 5;
+/** Tâche à trier : « absolument » reportée 3 fois ou « rapidement » reportée 5 fois (hors séries). */
+export const isStuck = (t: Task) =>
+  t.kind === 'task' && t.status !== 'done' && !t.outcome && !t.seriesId && ((t.priority === 'must' && postponeCount(t) >= STUCK_AFTER) || (t.priority === 'should' && postponeCount(t) >= DEMOTE_AFTER));
 const HISTORY_KEEP = 10;
 
 export const occurrenceId = (seriesId: string, date: ISODate) => `${seriesId}_${date}`;
@@ -172,7 +178,7 @@ export interface RolloverResult {
  * Report automatique, pensé pour alléger la charge mentale :
  * - « absolument » et « rapidement » passent au lendemain en gardant leur priorité (sans leur ancienne heure) ;
  * - « sans urgence » ne s'accumule pas : elle rejoint la liste « Plus tard » (sans date, date prévue conservée) ;
- * - une tâche « rapidement » reportée 5 fois passe en « sans urgence » ;
+ * - une tâche « rapidement » reportée 5 fois reste dans la journée et on te demande quoi en faire ;
  * - une échéance à demain ou dépassée fait passer la tâche en « absolument » ;
  * - une occurrence récurrente non faite n'est jamais reportée au-delà de l'occurrence suivante (pas de doublon) ;
  * - jamais les rendez-vous, les tâches closes, celles de projets en pause ou abandonnés, ni autoPostpone === false.
@@ -218,7 +224,7 @@ export async function runRollover(today: ISODate = todayISO()): Promise<Rollover
 
     const count = postponeCount(t) + 1;
     const history = [...(t.postponeHistory || []), { from: t.date || t.originalDate!, to: today, at }].slice(-HISTORY_KEEP);
-    if (!t.seriesId && (priority === 'could' || (priority === 'should' && count >= DEMOTE_AFTER))) {
+    if (!t.seriesId && priority === 'could') {
       await update<Task>('tasks', t.id, {
         date: undefined,
         time: undefined,

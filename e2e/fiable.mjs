@@ -226,6 +226,28 @@ await undo();
 p2 = await get('tasks', 'stay2');
 ok('Mac, « Annuler » : séjour 20 → 22, journal 20-22 sans trace les 23-24', p2.date === '2026-11-20' && p2.endDate === '2026-11-22' && JSON.stringify(await portoDays()) === JSON.stringify(['2026-11-20', '2026-11-21', '2026-11-22']), JSON.stringify([p2.date, await portoDays()]));
 
+// ---------- 6. « Rapidement » reportée 5 fois : trois choix au lieu d'une bascule silencieuse ----------
+await page.close();
+page = await ctx.newPage();
+watch(page);
+await page.clock.install({ time: new Date('2026-11-30T09:00:00+01:00') });
+await page.goto(BASE + '#/today');
+await page.waitForSelector('text=Au programme');
+await put('tasks', task('lunettes', { title: 'Commander les lunettes', date: '2026-11-29', postponeCount: 4, originalDate: '2026-11-24' }));
+await page.evaluate(() => new Promise((r) => { const q = indexedDB.open('life-planner'); q.onsuccess = () => { const tx = q.result.transaction('meta', 'readwrite'); tx.objectStore('meta').put({ key: 'lastRollover', value: '2026-11-29' }); tx.oncomplete = r; }; }));
+await page.reload();
+await page.waitForTimeout(1000);
+let l = await get('tasks', 'lunettes');
+ok('5e report : la tâche reste aujourd’hui, toujours « rapidement »', l.date === '2026-11-30' && l.priority === 'should' && l.postponeCount === 5, JSON.stringify(l));
+const stuckBox = item('Commander les lunettes').getByTestId('stuck');
+ok('5e report : « Garder pour demain », « Choisir une date », « Ranger dans Plus tard »', (await stuckBox.locator('button').allTextContents()).join('|') === 'Garder pour demain|Choisir une date|Ranger dans Plus tard', (await stuckBox.locator('button').allTextContents()).join('|'));
+await stuckBox.getByTestId('stuck-tomorrow').click();
+await page.waitForTimeout(500);
+l = await get('tasks', 'lunettes');
+ok('« Garder pour demain » : prévue mardi 1er décembre', l.date === '2026-12-01', JSON.stringify(l.date));
+await undo();
+ok('« Annuler » : de retour aujourd’hui', (await get('tasks', 'lunettes')).date === '2026-11-30');
+
 console.log(`\n${results.filter(Boolean).length}/${results.length} vérifications réussies`);
 if (errors.length) console.log('Erreurs JS :', errors);
 await browser.close();
