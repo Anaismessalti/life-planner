@@ -1,9 +1,10 @@
 import { Inbox, Receipt } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Category, Priority, Project, Task } from '../db/types';
-import { timeToMin } from '../lib/dates';
+import { timeToMin, todayISO } from '../lib/dates';
+import { reschedule, undoReschedule } from '../lib/agenda';
 import { eur, parseAmount, setPaymentAmount, type Occurrence } from '../lib/finance';
-import { PRIORITY_LABEL, isClosed, isMultiDay, materialize, moveTask, type TaskView } from '../lib/tasks';
+import { PRIORITY_LABEL, isClosed, isMultiDay, materialize, type TaskView } from '../lib/tasks';
 import { update } from '../db/db';
 import { openEditor } from '../lib/ui-store';
 import { TaskItem } from './TaskItem';
@@ -310,7 +311,9 @@ function PaymentRow({ o, onToggle }: { o: Occurrence; onToggle: (o: Occurrence) 
 
 /** Raccourcis de report rapide (utile sur iPhone où le glisser-déposer n'est pas disponible). */
 export async function quickMove(t: TaskView, date: string | undefined, label: string) {
-  await moveTask(t, date);
-  toast(label, { label: 'Annuler', run: () => moveTask({ ...t, virtual: false }, t.date) });
+  // Même chemin que « Déplacer » : historique des reports, journal d'un rendez-vous et « Annuler » complet.
+  const before = { ...t };
+  await reschedule(t, date, date ? t.time : undefined, todayISO());
+  toast(label, { label: 'Annuler', run: () => undoReschedule(before) });
 }
 

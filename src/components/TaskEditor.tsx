@@ -6,7 +6,7 @@ import { addDays, fmt, relativeDay, todayISO } from '../lib/dates';
 import { useCategories, useProjects } from '../lib/hooks';
 import { parseQuick } from '../lib/parse';
 import { describeRecurrence, occurrences } from '../lib/recurrence';
-import { OUTCOME_LABEL, moveJournalWithEvent, setOutcome } from '../lib/agenda';
+import { OUTCOME_LABEL, journalAfterEdit, outcomeAfterMove, setOutcome } from '../lib/agenda';
 import { PRIORITY_LABEL, deleteTask, editSeriesFrom, isClosed, materialize, type TaskView } from '../lib/tasks';
 import { closeEditor } from '../lib/ui-store';
 import { Icon } from '../lib/icons';
@@ -112,6 +112,10 @@ export function TaskEditor({ task, defaults }: { task?: TaskView; defaults?: Par
     } else {
       // Seuls les champs réellement modifiés sont envoyés : un « fait » coché sur un autre appareil n'est jamais écrasé.
       const changed = diff(task!, data);
+      // Rendez-vous changé de date sans toucher à son issue : il est à confirmer à sa nouvelle date.
+      if ('date' in changed && !('outcome' in changed) && outcomeAfterMove(task!, data.date, today)) Object.assign(changed, { outcome: undefined, outcomeAt: undefined });
+      else if ((changed as Partial<Task>).outcome) (changed as Partial<Task>).outcomeAt = Date.now();
+      const before = (await db.tasks.get(task!.id)) || (task as Task);
       if (task!.virtual) {
         if (applySeries && series) {
           await editSeriesFrom(series, task!.occurrenceDate || task!.date || today, seriesPatch(changed));
@@ -122,8 +126,7 @@ export function TaskEditor({ task, defaults }: { task?: TaskView; defaults?: Par
         if (applySeries && series) await editSeriesFrom(series, task!.occurrenceDate || task!.date || today, seriesPatch(changed));
       }
       const after = await db.tasks.get(task!.id);
-      if (after && 'date' in changed) await moveJournalWithEvent(after, task!.date);
-      if (after && 'outcome' in changed && after.kind === 'event') await setOutcome(after, after.outcome);
+      if (after && after.kind === 'event' && ('date' in changed || 'endDate' in changed || 'outcome' in changed)) await journalAfterEdit(before, after);
     }
     closeEditor();
   };

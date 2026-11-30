@@ -1,9 +1,9 @@
 import { CalendarClock, CalendarPlus, Check, ChevronDown, Clock, FolderHeart, History, ListChecks, MapPin, Repeat, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Category } from '../db/types';
-import { diffDays, fmt, relativeDay } from '../lib/dates';
-import { OUTCOME_LABEL, setOutcome } from '../lib/agenda';
-import { PRIORITY_SHORT, STUCK_AFTER, isMultiDay, stayDay, isPostponed, moveTask, needsOutcome, postponeCount, setDone, toggleSubtask, type TaskView } from '../lib/tasks';
+import { addDays, diffDays, fmt, relativeDay } from '../lib/dates';
+import { OUTCOME_LABEL, reschedule, setOutcome, undoReschedule } from '../lib/agenda';
+import { PRIORITY_SHORT, isStuck, isMultiDay, stayDay, isPostponed, needsOutcome, postponeCount, setDone, toggleSubtask, type TaskView } from '../lib/tasks';
 import { MoveSheet } from './MoveSheet';
 import { openEditor } from '../lib/ui-store';
 import { toast } from './ui';
@@ -39,7 +39,7 @@ export function TaskItem({
   const done = t.status === 'done' || (isEvent && t.outcome === 'happened');
   const now = new Date();
   const ask = needsOutcome(t, today, now.getHours() * 60 + now.getMinutes());
-  const stuck = !isEvent && !done && !t.outcome && t.priority === 'must' && postponeCount(t) >= STUCK_AFTER;
+  const stuck = !t.virtual && isStuck(t);
   const outcome = async (e: React.MouseEvent, o: 'happened' | 'cancelled' | 'noshow' | 'dropped' | undefined, msg: string) => {
     e.stopPropagation();
     await setOutcome(t, o);
@@ -195,11 +195,25 @@ export function TaskItem({
         )}
         {stuck && (
           <div className="mt-2 space-y-1.5" data-testid="stuck">
-            <p className="text-xs text-soft">Elle traîne depuis {postponeCount(t)} jours. On en fait quoi ?</p>
+            <p className="text-xs text-soft">Reportée {postponeCount(t)} fois. On en fait quoi ?</p>
             <div className="flex flex-wrap gap-1.5">
               <button
                 className="chip min-h-[34px] py-1 text-xs"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  const before = { ...t };
+                  const tomorrow = addDays(today, 1);
+                  await reschedule(t, tomorrow, undefined, today);
+                  toast('Gardée pour demain', { label: 'Annuler', run: () => undoReschedule(before) });
+                }}
+                data-testid="stuck-tomorrow"
+              >
+                Garder pour demain
+              </button>
+              <button
+                className="chip min-h-[34px] py-1 text-xs"
                 onClick={openMove}
+                data-testid="stuck-date"
               >
                 Choisir une date
               </button>
@@ -207,15 +221,18 @@ export function TaskItem({
                 className="chip min-h-[34px] py-1 text-xs"
                 onClick={async (e) => {
                   e.stopPropagation();
-                  await moveTask(t, undefined);
-                  toast('Rangée dans « Plus tard »', { label: 'Annuler', run: () => moveTask({ ...t, virtual: false }, t.date) });
+                  const before = { ...t };
+                  await reschedule(t, undefined, undefined, today);
+                  toast('Rangée dans « Plus tard »', { label: 'Annuler', run: () => undoReschedule(before) });
                 }}
               >
-                Plus tard
+                Ranger dans Plus tard
               </button>
-              <button className="chip min-h-[34px] py-1 text-xs" onClick={(e) => outcome(e, 'dropped', 'Retirée de ta liste')} data-testid="outcome-dropped">
-                Plus nécessaire
-              </button>
+              {t.priority === 'must' && (
+                <button className="chip min-h-[34px] py-1 text-xs" onClick={(e) => outcome(e, 'dropped', 'Retirée de ta liste')} data-testid="outcome-dropped">
+                  Plus nécessaire
+                </button>
+              )}
             </div>
           </div>
         )}
