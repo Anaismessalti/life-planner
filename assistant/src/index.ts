@@ -26,6 +26,8 @@ export interface Env extends FbEnv, TgEnv {
 const KEEP_TABLES = new Set(['tasks', 'settings', 'daylogs', 'trackers', 'budgetCategories']);
 /** Version du miroir : en l'augmentant, l'assistant relit une fois toutes les données (nouvelles tables suivies). */
 const MIRROR_VERSION = 2;
+// Préfixes des boutons (callback_data) : d/h/t rappel de tâche, p suggestion, b/i proposition, x expéditeur,
+// j/k/m bilan du soir, c/z paiement. Chacun doit rester unique.
 const ACTIONS: Record<string, Action> = { d: 'done', h: 'hour', t: 'tomorrow' };
 const BUTTONS = (n: number): Button[][] => [
   [
@@ -327,7 +329,7 @@ export class Assistant extends DurableObject<Env> {
         await closeMessage(this.env, chat, q.message.message_id, `${s.text}\n\n${reply}`).catch(() => {});
         return;
       }
-      if (['j', 'm', 'k', 'c', 'd'].includes(a) && s0) {
+      if (['j', 'm', 'k', 'c', 'z'].includes(a) && s0) {
         try {
           await this.onButton(a, Number(n), Number(i), s0, q, chat);
         } catch (err: any) {
@@ -711,7 +713,7 @@ export class Assistant extends DurableObject<Env> {
         if (i % 3 === 0) rows.push([b]);
         else rows[rows.length - 1].push(b);
       });
-      rows.push([{ text: '🗑 Retirer du budget', callback_data: `d:${n}:0` }]);
+      rows.push([{ text: '🗑 Retirer du budget', callback_data: `z:${n}:0` }]);
       const msg = await sendMessage(this.env, chat, text, rows).catch(() => null);
       if (msg) this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
     }
@@ -759,7 +761,7 @@ export class Assistant extends DurableObject<Env> {
       await edit(`${s.text.split('\n')[0]}\nDans ton budget : ${data.names[i]}.`);
       return;
     }
-    if (a === 'd') {
+    if (a === 'z') {
       await this.editRecord('expenses', data.expenseId, (cur, t) => (cur && !cur.deleted ? patchRecord(cur, { deleted: true }, t).record : null));
       await answer('Retiré du budget');
       await edit(`${s.text.split('\n')[0]}\n🗑 Retiré de ton budget.`);

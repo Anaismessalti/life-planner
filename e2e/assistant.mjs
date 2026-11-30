@@ -295,6 +295,84 @@ for (let i = 0; i < 6 && !midday; i++) {
 }
 ok('Point de mi-journée envoyé à l’heure choisie', !!midday, midday?.data.text.split('\n')[0]);
 
+const readStore = (store, pred) => page.evaluate(([store, src]) => new Promise((r) => { const f = new Function('x', 'return ' + src); const q = indexedDB.open('life-planner'); q.onsuccess = () => { const g = q.result.transaction(store).objectStore(store).getAll(); g.onsuccess = () => r(g.result.filter(f)); }; }), [store, pred]);
+const syncUntil = async (fn) => {
+  for (let i = 0; i < 12; i++) {
+    await page.goto(BASE + '#/settings');
+    await page.click('button:has-text("Synchroniser")');
+    await page.waitForTimeout(2000);
+    const v = await fn();
+    if (v) return v;
+  }
+};
+const tap = async (msg, match, id) => {
+  const btn = msg.data.reply_markup.inline_keyboard.flat().find((b) => b.text.includes(match));
+  const n = calls.length;
+  await telegramUpdate({ update_id: id, callback_query: { id: `cb${id}`, from: { id: CHAT }, data: btn.callback_data, message: { message_id: msg.result.message_id, chat: { id: CHAT } } } });
+  return calls.slice(n);
+};
+const answerOf = (cs) => cs.find((c) => c.method === 'answerCallbackQuery')?.data.text;
+
+// Rendez-vous Doctolib : confirmation → agenda ; modification → déplacé ; annulation → marqué annulé
+n0 = calls.length;
+await gas([{ id: 'd1', from: 'Doctolib <no-reply@doctolib.fr>', subject: 'Confirmation de votre rendez-vous', body: 'Bonjour,\nVotre rendez-vous avec Dr Marie Martin est confirmé.\nLundi 14 décembre 2026 à 10:30\nAdresse : 12 rue de la Paix, 75002 Paris' }]);
+const rdv = calls.slice(n0).find((c) => c.method === 'sendMessage' && c.data.text.startsWith('📅'));
+ok('Rendez-vous Doctolib repéré', !!rdv && rdv.data.text.includes('Dr Marie Martin') && rdv.data.text.includes('10 h 30') && rdv.data.text.includes('12 rue de la Paix'), rdv?.data.text.split('\n').slice(0, 2).join(' / '));
+ok('« Ajouter à l’agenda » confirmé', answerOf(await tap(rdv, 'Ajouter', 50))?.startsWith('✅ Ajouté à ton agenda'));
+const ev = await syncUntil(async () => (await readStore('tasks', `x.title === 'RDV Dr Marie Martin'`))[0]);
+ok('Le rendez-vous est dans l’agenda du planner', ev?.kind === 'event' && ev.date === '2026-12-14' && ev.time === '10:30' && ev.location?.includes('rue de la Paix'));
+n0 = calls.length;
+await gas([{ id: 'd2', from: 'Doctolib <no-reply@doctolib.fr>', subject: 'Modification de votre rendez-vous', body: 'Votre rendez-vous avec Dr Marie Martin du 14/12/2026 à 10h30 a été déplacé. Nouveau créneau : mardi 15 décembre 2026 à 9h00.' }]);
+const mod = calls.slice(n0).find((c) => c.method === 'sendMessage' && c.data.text.startsWith('🔁'));
+ok('Modification Doctolib : l’ancien rendez-vous est retrouvé', !!mod, mod?.data.text.split('\n').slice(0, 2).join(' / '));
+ok('« Déplacer dans l’agenda » confirmé', answerOf(await tap(mod, 'Déplacer', 51))?.startsWith('🔁'));
+const moved = await syncUntil(async () => (await readStore('tasks', `x.title === 'RDV Dr Marie Martin' && x.date === '2026-12-15'`))[0]);
+ok('Rendez-vous déplacé au mardi 15 à 9 h dans le planner', moved?.time === '09:00');
+n0 = calls.length;
+await gas([{ id: 'd3', from: 'Doctolib <no-reply@doctolib.fr>', subject: 'Annulation de votre rendez-vous', body: 'Votre rendez-vous du mardi 15 décembre 2026 à 09:00 avec Dr Marie Martin a été annulé.' }]);
+const can = calls.slice(n0).find((c) => c.method === 'sendMessage' && c.data.text.startsWith('❌'));
+ok('Annulation Doctolib : rendez-vous retrouvé dans l’agenda', !!can && can.data.text.includes('Dans ton agenda'));
+ok('« Marquer annulé » confirmé', answerOf(await tap(can, 'Marquer annulé', 52))?.startsWith('❌'));
+const cancelled = await syncUntil(async () => (await readStore('tasks', `x.title === 'RDV Dr Marie Martin' && x.outcome === 'cancelled'`))[0]);
+ok('Rendez-vous marqué annulé dans le planner', !!cancelled);
+
+// Bilan du soir (/bilan) : cocher un suivi et l'humeur → journal du jour
+n0 = calls.length;
+await telegramUpdate({ update_id: 60, message: { message_id: 60, chat: { id: CHAT, type: 'private' }, from: { first_name: 'Anaïs' }, text: '/bilan' } });
+const eve = calls.slice(n0).find((c) => c.method === 'sendMessage' && c.data.text.startsWith('🌙'));
+const firstOpt = eve?.data.reply_markup.inline_keyboard[0][0].text.replace('▫️ ', '');
+ok('Bilan du soir : tes suivis du journal proposés', !!eve && eve.data.reply_markup.inline_keyboard.flat().length >= 5, eve?.data.reply_markup.inline_keyboard.flat().slice(0, 4).map((b) => b.text).join(' | '));
+const t1 = await tap(eve, firstOpt, 61);
+ok(`« ${firstOpt} » coché depuis Telegram`, answerOf(t1)?.startsWith('✅') && t1.some((c) => c.method === 'editMessageReplyMarkup' && c.data.reply_markup.inline_keyboard[0][0].text.startsWith('✅')));
+const t2 = await tap(eve, 'Suivant', 62);
+const moodMsg = t2.find((c) => c.method === 'editMessageText');
+ok('Puis l’humeur est demandée', moodMsg?.data.text.includes('comment était-elle'));
+const t3 = await tap({ ...eve, data: { ...eve.data, reply_markup: moodMsg.data.reply_markup } }, '😊', 63);
+ok('Fin du bilan', t3.some((c) => c.method === 'editMessageText' && c.data.text.includes('noté dans ton journal')), t3.find((c) => c.method === 'editMessageText')?.data.text);
+const todayParis = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+const log = await syncUntil(async () => (await readStore('daylogs', `x.id === '${todayParis}' && x.mood === 4`))[0]);
+ok('Journal du jour rempli dans le planner (activité + humeur)', log?.items?.length === 1 && log.mood === 4, JSON.stringify(log?.items));
+
+// Apple Pay : le Raccourci envoie un paiement → dépense dans le budget, catégorie modifiable
+await page.goto(BASE + '#/settings');
+await page.getByTestId('tg-pay-setup').click();
+const payKey = await page.getByTestId('tg-pay-key').innerText();
+const payUrl = await page.getByTestId('tg-pay-url').innerText();
+ok('Adresse et clé du Raccourci affichées', payUrl === `${WORKER}/pay` && /^[0-9a-f]{48}$/.test(payKey));
+const bad = await fetch(payUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pay-key': 'mauvaise' }, body: JSON.stringify({ amount: '5 €', merchant: 'X' }) });
+ok('Mauvaise clé refusée', bad.status === 403);
+n0 = calls.length;
+const payRes = await (await fetch(payUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pay-key': payKey }, body: JSON.stringify({ amount: '23,40 €', merchant: 'MONOPRIX PARIS 11' }) })).json();
+ok('Paiement reçu (comme le Raccourci)', payRes.ok && payRes.category === 'Courses', JSON.stringify(payRes));
+await fetch(payUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pay-key': payKey }, body: JSON.stringify({ amount: '23,40 €', merchant: 'MONOPRIX PARIS 11' }) });
+const payMsg = calls.slice(n0).filter((c) => c.method === 'sendMessage' && c.data.text.startsWith('💳'));
+ok('Un seul message Telegram, même si le Raccourci envoie deux fois', payMsg.length === 1, payMsg[0]?.data.text.split('\n')[0]);
+const exp = await syncUntil(async () => (await readStore('expenses', `x.amount === 23.4 && !x.deleted`))[0]);
+ok('Dépense de 23,40 € dans le budget (Courses)', exp?.budgetCategoryId === 'bc-courses' && exp.note.includes('MONOPRIX'));
+ok('Catégorie changée depuis Telegram', answerOf(await tap(payMsg[0], 'Restaurants', 70))?.includes('Restaurants'));
+const exp2 = await syncUntil(async () => (await readStore('expenses', `x.amount === 23.4 && x.budgetCategoryId === 'bc-restaurants'`))[0]);
+ok('Nouvelle catégorie dans le planner', !!exp2);
+
 // Suspendre
 await page.goto(BASE + '#/settings');
 await page.getByTestId('tg-linked').waitFor({ timeout: 15000 });
