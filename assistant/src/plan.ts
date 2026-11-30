@@ -1,7 +1,7 @@
 // Logique pure de l'assistant : quels messages envoyer, avec quel texte, et comment une réponse modifie la tâche.
 import type { DayLog, Task } from '../../src/db/types';
 import { expandTasks, isClosed, isMultiDay, type TaskView } from '../../src/lib/expand';
-import { absMin, frDay, frTime, fromDayNum, isoAdd, localNow, toHHmm, toMin } from './time';
+import { absMin, frDate, frDay, frTime, fromDayNum, isoAdd, localNow, toHHmm, toMin } from './time';
 
 export type { AssistantPrefs } from '../../src/lib/assistantPrefs';
 import { DEFAULT_ASSISTANT_PREFS as DEFAULT_PREFS, assistantPrefsOf as prefsOf, type AssistantPrefs } from '../../src/lib/assistantPrefs';
@@ -24,7 +24,7 @@ export function reminderOffset(t: Task, prefs: AssistantPrefs): number | null {
 }
 
 /** Fenêtre de dates à charger pour calculer les rappels (un rappel « la veille » regarde le lendemain). */
-export const windowOf = (today: string) => ({ from: isoAdd(today, -1), to: isoAdd(today, 2) });
+export const windowOf = (today: string) => ({ from: isoAdd(today, -1), to: isoAdd(today, 8) });
 
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} et ${xs[xs.length - 1]}`);
 function delay(min: number) {
@@ -46,6 +46,7 @@ export function recapText(tasks: Task[], log: DayLog | undefined, today: string)
   lines.push(ev.length ? `Aujourd'hui, tu as ${list(ev)}.` : "Aujourd'hui, aucun rendez-vous.");
   if (stays.length) lines.push(`Toujours en cours : ${list(stays.map((t) => t.title))}.`);
   if (prios.length) lines.push(prios.length === 1 ? `Ta priorité : ${prios[0].title}.` : `Tes priorités : ${list(prios.slice(0, 3).map((t) => t.title))}.`);
+  lines.push(...dueLines(tasks, today));
   const rest = open.length - Math.min(prios.length, 3);
   if (rest > 0) {
     const s = rest > 1 ? 's' : '';
@@ -107,4 +108,124 @@ export function actionReply(action: Action, patch: Partial<Task>, today: string)
   if (action === 'done') return '✅ Fait, cochée dans ton planner.';
   if (action === 'tomorrow') return '📆 Reportée à demain.';
   return `⏳ Je te le rappelle à ${frTime(patch.time!)}${patch.date !== today ? ' (demain)' : ''}.`;
+}
+
+// ---------- proactif : plan de la semaine, point de mi-journée ----------
+
+export interface Suggestion {
+  taskId: string;
+  title: string;
+  date: string;
+}
+export type Proactive = { kind: 'week' | 'midday'; key: string; date: string; text: string; suggestions: Suggestion[] };
+
+const DAY_START = 9 * 60;
+const DAY_END = 20 * 60;
+const SHORT_DAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+const dow = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
+const shortDay = (d: string) => `${SHORT_DAYS[dow(d)]} ${Number(d.slice(8, 10))}`;
+const PRIO = { must: 0, should: 1, could: 2 } as const;
+
+/** Minutes libres entre `from` et 20 h, en dehors des rendez-vous à heure fixe. */
+export function freeMinutes(dayItems: Task[], from = DAY_START): number {
+  const busy = dayItems
+    .filter((t) => t.kind === 'event' && t.time && !t.outcome && !isMultiDay(t))
+    .map((t) => [toMin(t.time!), toMin(t.time!) + (t.duration || 60)] as const)
+    .sort((a, b) => a[0] - b[0]);
+  let free = 0;
+  let cur = Math.max(from, DAY_START);
+  for (const [s, e] of busy) {
+    if (s > cur) free += Math.min(s, DAY_END) - cur;
+    cur = Math.max(cur, e);
+    if (cur >= DAY_END) break;
+  }
+  if (cur < DAY_END) free += DAY_END - cur;
+  return Math.max(0, free);
+}
+
+/** Tâches « à caser » : sans date (Plus tard) ou en retard, encore à faire, les plus importantes d'abord. */
+export function candidates(tasks: Task[], today: string): Task[] {
+  return tasks
+    .filter((t) => !t.deleted && t.kind === 'task' && !isClosed(t) && !(t.recurrence && !t.seriesId) && (!t.date || t.date < today))
+    .sort((a, b) => PRIO[a.priority] - PRIO[b.priority] || (a.dueDate || '9').localeCompare(b.dueDate || '9') || a.createdAt - b.createdAt);
+}
+
+export function weekPlan(tasks: Task[], today: string): Proactive {
+  const from = isoAdd(today, 1);
+  const to = isoAdd(today, 7);
+  const items = expandTasks(tasks, from, to);
+  const days: string[] = [];
+  for (let i = 1; i <= 7; i++) days.push(isoAdd(today, i));
+  const lines: string[] = [`🗓 Ta semaine, du ${frDate(from)} au ${frDate(to)}`];
+  const load = new Map<string, number>();
+  for (const d of days) {
+    const dayItems = items.filter((t) => t.date === d || (isMultiDay(t) && t.date! <= d && d <= t.endDate!));
+    const ev = dayItems.filter((t) => t.kind === 'event' && !t.outcome);
+    const tk = dayItems.filter((t) => t.kind === 'task' && !isClosed(t));
+    load.set(d, ev.length * 2 + tk.length + (DAY_END - DAY_START - freeMinutes(dayItems)) / 120);
+    if (!ev.length && !tk.length) continue;
+    const parts = ev.map((t) => (t.time ? `${t.title} ${frTime(t.time)}` : t.title));
+    if (tk.length) parts.push(`${tk.length} tâche${tk.length > 1 ? 's' : ''}`);
+    lines.push(`• ${shortDay(d)} : ${parts.join(', ')}`);
+  }
+  if (lines.length === 1) lines.push('Rien de prévu pour l’instant : une semaine à remplir comme tu veux.');
+  const dues = tasks.filter((t) => !t.deleted && !isClosed(t) && t.dueDate && t.dueDate > today && t.dueDate <= to).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
+  if (dues.length) lines.push('', `⏳ Échéances : ${dues.slice(0, 5).map((t) => `${t.title} (${shortDay(t.dueDate!)})`).join(', ')}`);
+  const light = [...days].sort((a, b) => load.get(a)! - load.get(b)! || a.localeCompare(b));
+  lines.push(`🌿 Tes jours les plus légers : ${list(light.slice(0, 2).map((d) => frDay(d, today)))}.`);
+  // Jusqu'à 3 tâches à caser, chacune proposée sur un jour léger (avant son échéance s'il y en a une).
+  const suggestions: Suggestion[] = [];
+  const used = new Map<string, number>();
+  for (const t of candidates(tasks, today).slice(0, 3)) {
+    const ok = light.filter((d) => !t.dueDate || d <= t.dueDate);
+    const pick = (ok.length ? ok : light).sort((a, b) => (used.get(a) || 0) - (used.get(b) || 0) || load.get(a)! - load.get(b)!)[0];
+    used.set(pick, (used.get(pick) || 0) + 1);
+    suggestions.push({ taskId: t.id, title: t.title, date: pick });
+  }
+  if (suggestions.length) lines.push('', '💡 À caser cette semaine (touche pour planifier) :', ...suggestions.map((s) => `• ${s.title} → ${frDay(s.date, today)}`));
+  return { kind: 'week', key: `week:${today}`, date: today, text: lines.join('\n'), suggestions };
+}
+
+export function middayCheck(tasks: Task[], log: DayLog | undefined, today: string, nowMin: number): Proactive | null {
+  const day = expandTasks(tasks, today, today);
+  const open = day.filter((t) => t.kind === 'task' && !isClosed(t));
+  const ess = (log?.essentials || []).map((id) => open.find((t) => t.id === id)).filter((t): t is TaskView => !!t);
+  const prios = ess.length ? ess : open.filter((t) => t.priority === 'must');
+  const free = freeMinutes(day, nowMin);
+  const lines: string[] = [];
+  if (prios.length) lines.push(`☀️ Point de mi-journée : il te reste ${list(prios.map((t) => t.title))}.`);
+  else if (open.length) lines.push(`☀️ Point de mi-journée : ${open.length} tâche${open.length > 1 ? 's' : ''} encore au programme.`);
+  else if (day.some((t) => t.kind === 'task')) lines.push('☀️ Point de mi-journée : tout est coché, bravo 🎉');
+  const suggestions: Suggestion[] = [];
+  // Journée légère : on propose de la compléter avec des tâches « Plus tard » ou en retard.
+  if (open.length < 3 && free >= 120) {
+    for (const t of candidates(tasks, today).slice(0, 2)) suggestions.push({ taskId: t.id, title: t.title, date: today });
+    if (suggestions.length) {
+      const h = Math.floor(free / 60);
+      lines.push(`Tu as environ ${h} h de libre d'ici ce soir. Envie d'avancer sur :`, ...suggestions.map((s) => `• ${s.title}`));
+    }
+  }
+  if (!lines.length) return null;
+  return { kind: 'midday', key: `midday:${today}`, date: today, text: lines.join('\n'), suggestions };
+}
+
+/** Échéances d'aujourd'hui et de demain, pour le récap du matin. */
+export function dueLines(tasks: Task[], today: string): string[] {
+  const tomorrow = isoAdd(today, 1);
+  const dues = tasks.filter((t) => !t.deleted && !isClosed(t) && (t.dueDate === today || t.dueDate === tomorrow));
+  return dues.map((t) => `⏳ Échéance ${t.dueDate === today ? "aujourd'hui" : 'demain'} : ${t.title}.`);
+}
+
+export function proactiveMessages(tasks: Task[], log: DayLog | undefined, prefs: AssistantPrefs, nowMs: number, sent: (key: string) => boolean): Proactive[] {
+  if (prefs.paused) return [];
+  const { date: today, min } = localNow(nowMs, prefs.tz);
+  const out: Proactive[] = [];
+  const w = toMin(prefs.weeklyTime || '19:00');
+  if (prefs.weekly && dow(today) === 0 && min >= w && min <= w + RECAP_CATCH_UP_MIN && !sent(`week:${today}`)) out.push(weekPlan(tasks, today));
+  const m = toMin(prefs.middayTime || '13:00');
+  if (prefs.midday && min >= m && min <= m + RECAP_CATCH_UP_MIN && !sent(`midday:${today}`)) {
+    const p = middayCheck(tasks, log, today, min);
+    if (p) out.push(p);
+  }
+  return out;
 }

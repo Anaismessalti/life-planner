@@ -43,3 +43,8 @@ export function frDay(d: string, today: string) {
   const dt = new Date(dayNum(d) * 864e5);
   return `${DAYS[dt.getUTCDay()]} ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}`;
 }
+/** « lundi 7 décembre » */
+export function frDate(d: string) {
+  const dt = new Date(dayNum(d) * 864e5);
+  return `${DAYS[dt.getUTCDay()]} ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}`;
+}

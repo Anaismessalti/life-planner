@@ -178,3 +178,84 @@ describe('e-mails importants', () => {
     for (const [from, subject, want] of cases) expect([from, important(rules, from, subject)]).toEqual([from, want]);
   });
 });
+
+import { freeMinutes, middayCheck, proactiveMessages, weekPlan } from '../assistant/src/plan';
+import { billTask, detectBill } from '../src/lib/bills';
+describe('assistant proactif', () => {
+  // Dimanche 29 novembre 2026
+  const sun = '2026-11-29';
+  const data = [
+    task({ kind: 'event', title: 'Kiné', date: '2026-11-30', time: '11:00' }),
+    task({ kind: 'event', title: 'Dîner', date: '2026-11-30', time: '20:00' }),
+    task({ kind: 'event', title: 'Dentiste', date: '2026-12-02', time: '09:00', duration: 60 }),
+    task({ title: 'Rapport', date: '2026-12-02' }),
+    task({ title: 'Dossier CAF', date: '2026-12-01', dueDate: '2026-12-03', priority: 'must' }),
+    task({ title: 'Trier les photos', priority: 'could' }),
+    task({ title: 'Appeler le notaire', priority: 'must' }),
+    task({ title: 'Vieille tâche finie', status: 'done' }),
+  ];
+  it('plan de la semaine : jours, échéances, jours légers, tâches à caser', () => {
+    const w = weekPlan(data, sun);
+    expect(w.text.split('\n')[0]).toBe('🗓 Ta semaine, du lundi 30 novembre au dimanche 6 décembre');
+    expect(w.text).toContain('• lun. 30 : Kiné 11 h, Dîner 20 h');
+    expect(w.text).toContain('⏳ Échéances : Dossier CAF (jeu. 3)');
+    expect(w.text).toContain('Tes jours les plus légers');
+    expect(w.suggestions.map((s) => s.title)).toEqual(['Appeler le notaire', 'Trier les photos']);
+    expect(new Set(w.suggestions.map((s) => s.date)).size).toBe(2);
+    for (const s of w.suggestions) expect(['2026-11-30', '2026-12-01', '2026-12-02']).not.toContain(s.date);
+  });
+  it('envoyé le dimanche à l’heure choisie seulement', () => {
+    const at = (d: number, h: number) => Date.UTC(2026, 10, d, h - 1, 0);
+    expect(proactiveMessages(data, undefined, prefs, at(29, 19), none).map((m) => m.kind)).toEqual(['week']);
+    expect(proactiveMessages(data, undefined, prefs, at(29, 18), none).map((m) => m.kind)).toEqual([]);
+    expect(proactiveMessages(data, undefined, prefs, at(30, 19), none).some((m) => m.kind === 'week')).toBe(false);
+    expect(proactiveMessages(data, undefined, { ...prefs, paused: true }, at(29, 19), none)).toEqual([]);
+  });
+  it('créneaux libres entre 9 h et 20 h', () => {
+    expect(freeMinutes([], 13 * 60)).toBe(7 * 60);
+    expect(freeMinutes([data[0], data[1]])).toBe(10 * 60);
+  });
+  it('point de mi-journée : priorités restantes et journée à compléter', () => {
+    const m = middayCheck(data, undefined, '2026-11-30', 13 * 60)!;
+    expect(m.text).toContain('Tu as environ 7 h de libre');
+    expect(m.suggestions.map((s) => [s.title, s.date])).toEqual([
+      ['Appeler le notaire', '2026-11-30'],
+      ['Trier les photos', '2026-11-30'],
+    ]);
+    const busy = middayCheck([...data, task({ title: 'Mutuelle', date: '2026-11-30', priority: 'must' })], undefined, '2026-11-30', 13 * 60)!;
+    expect(busy.text).toContain('il te reste Mutuelle');
+  });
+  it('le récap du matin signale les échéances', () => {
+    expect(recapText(data, undefined, '2026-12-02')).toContain('⏳ Échéance demain : Dossier CAF.');
+  });
+});
+
+describe('factures et devis', () => {
+  const today = '2026-11-30';
+  it('facture avec montant et date limite', () => {
+    const b = detectBill('EDF <factures@edf.fr>', 'Votre facture de novembre est disponible', 'Montant total TTC : 84,20 €. À payer avant le 15/12/2026.', today)!;
+    expect(b).toEqual({ kind: 'facture', vendor: 'EDF', amount: '84,20 €', due: '2026-12-15', autoDebit: false });
+    expect(billTask(b, today)).toEqual({ title: 'Payer la facture EDF (84,20 €)', date: '2026-12-13', dueDate: '2026-12-15', priority: 'should' });
+  });
+  it('date en toutes lettres sans année, et prélèvement automatique', () => {
+    const b = detectBill('"Free" <no-reply@free.fr>', 'Votre facture Freebox', 'Le montant de 39,99 € sera prélevé le 5 décembre.', today)!;
+    expect(b.autoDebit).toBe(true);
+    expect(b.due).toBe('2026-12-05');
+    expect(billTask(b, today).title).toBe('Vérifier le prélèvement Free (39,99 €)');
+  });
+  it('devis', () => {
+    const b = detectBill('Plomberie Martin <contact@plomberie-martin.fr>', 'Devis n°2026-114', 'Veuillez trouver ci-joint notre devis de 1 250,00 € TTC, valable jusqu’au 31 décembre 2026.', today)!;
+    expect(b.kind).toBe('devis');
+    expect(b.amount).toBe('1250 €');
+    expect(b.due).toBe('2026-12-31');
+    expect(billTask(b, today).title).toBe('Répondre au devis Plomberie Martin (1250 €)');
+  });
+  it('échéance proche : priorité « absolument »', () => {
+    const b = detectBill('Mutuelle <a@mutuelle.fr>', 'Relance de paiement', 'Merci de régler 30 € avant le 2 décembre.', today)!;
+    expect(billTask(b, today)).toMatchObject({ date: today, priority: 'must', dueDate: '2026-12-02' });
+  });
+  it('pas une facture', () => {
+    expect(detectBill('Zara <news@zara.com>', 'Soldes', 'Jusqu’à -50 %', today)).toBeNull();
+    expect(detectBill('Brico <news@brico.fr>', 'Vos travaux', 'Demandez votre devis gratuit ! Se désabonner', today)).toBeNull();
+  });
+});

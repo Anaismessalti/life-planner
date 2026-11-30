@@ -233,6 +233,68 @@ n0 = calls.length;
 await gas([{ id: 'm4', from: 'Ma Mutuelle <contact@mutuelle.fr>', subject: 'Autre message', body: '…' }]);
 ok('Plus d’alerte pour cet expéditeur', !calls.slice(n0).some((c) => c.method === 'sendMessage'));
 
+// Factures et devis : e-mail repéré, tâche proposée, ajoutée au planner en un bouton
+n0 = calls.length;
+await gas([{ id: 'm5', from: 'EDF <factures@edf.fr>', subject: 'Votre facture de novembre', body: 'Bonjour, montant total TTC : 84,20 €. À payer avant le 15/12/2026.' }]);
+const bill = calls.slice(n0).find((c) => c.method === 'sendMessage' && c.data.text.startsWith('🧾'));
+ok('Facture repérée avec montant et échéance', !!bill && bill.data.text.includes('Facture de EDF · 84,20 €') && bill.data.text.includes('15 décembre'), bill?.data.text.split('\n')[0]);
+n0 = calls.length;
+await telegramUpdate({ update_id: 30, callback_query: { id: 'cb4', from: { id: CHAT }, data: bill.data.reply_markup.inline_keyboard[0][0].callback_data, message: { message_id: bill.result.message_id, chat: { id: CHAT } } } });
+const a4 = calls.slice(n0).find((c) => c.method === 'answerCallbackQuery');
+ok('« Ajouter au planner » confirmé', a4?.data.text.startsWith('✅ Ajouté'), a4?.data.text);
+const readTaskP = (t) => page.evaluate((t) => new Promise((r) => { const q = indexedDB.open('life-planner'); q.onsuccess = () => { const g = q.result.transaction('tasks').objectStore('tasks').getAll(); g.onsuccess = () => r(g.result.find((x) => x.title === t)); }; }), t);
+let billRec;
+for (let i = 0; i < 10 && !billRec; i++) {
+  await page.click('button:has-text("Synchroniser")');
+  await page.waitForTimeout(2000);
+  billRec = await readTaskP('Payer la facture EDF (84,20 €)');
+}
+ok('La tâche « Payer la facture EDF » est dans le planner, échéance le 15/12', billRec?.dueDate === '2026-12-15' && billRec?.status === 'todo', billRec ? `prévue le ${billRec.date}` : '');
+n0 = calls.length;
+await telegramUpdate({ update_id: 31, callback_query: { id: 'cb5', from: { id: CHAT }, data: bill.data.reply_markup.inline_keyboard[0][0].callback_data, message: { message_id: bill.result.message_id, chat: { id: CHAT } } } });
+ok('Deuxième appui : pas de doublon', calls.slice(n0).find((c) => c.method === 'answerCallbackQuery')?.data.text.includes('Déjà'));
+
+// Plan de la semaine (/semaine) : une tâche « Plus tard » proposée sur un jour léger, planifiée en un bouton
+await page.goto(BASE + '#/today');
+await page.locator('[data-testid=fab], [data-testid=fab-desktop]').locator('visible=true').first().click();
+await page.getByTestId('quick-input').fill('Trier les photos');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(500);
+await page.locator('[data-testid=task-item]:has-text("Trier les photos")').first().click();
+await page.locator('input[type=date]').first().fill('');
+await page.getByTestId('save-task').click();
+await page.waitForTimeout(4000);
+ok('Tâche « Trier les photos » rangée dans « Plus tard » (sans date)', !(await readTaskP('Trier les photos'))?.date);
+n0 = calls.length;
+await telegramUpdate({ update_id: 40, message: { message_id: 40, chat: { id: CHAT, type: 'private' }, from: { first_name: 'Anaïs' }, text: '/semaine' } });
+const week = calls.slice(n0).find((c) => c.method === 'sendMessage' && c.data.text.startsWith('🗓'));
+ok('Plan de la semaine reçu', !!week, week?.data.text.split('\n').slice(0, 2).join(' / '));
+const sugBtn = week?.data.reply_markup?.inline_keyboard.flat().find((b) => b.text.includes('Trier les photos'));
+ok('« Trier les photos » proposée sur un jour léger', !!sugBtn, sugBtn?.text);
+n0 = calls.length;
+await telegramUpdate({ update_id: 41, callback_query: { id: 'cb6', from: { id: CHAT }, data: sugBtn.callback_data, message: { message_id: week.result.message_id, chat: { id: CHAT } } } });
+ok('Planification confirmée', calls.slice(n0).find((c) => c.method === 'answerCallbackQuery')?.data.text.startsWith('📅'), calls.slice(n0).find((c) => c.method === 'answerCallbackQuery')?.data.text);
+await page.goto(BASE + '#/settings');
+let placed;
+for (let i = 0; i < 10 && !placed; i++) {
+  await page.click('button:has-text("Synchroniser")');
+  await page.waitForTimeout(2000);
+  placed = (await readTaskP('Trier les photos'))?.date;
+}
+ok('La tâche a maintenant une date dans le planner', !!placed, placed);
+
+// Point de mi-journée à l'heure choisie
+const nowHM = new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
+await page.getByTestId('tg-midday-time').fill(nowHM);
+await page.waitForTimeout(4000);
+let midday;
+for (let i = 0; i < 6 && !midday; i++) {
+  await cron();
+  midday = calls.find((c) => c.method === 'sendMessage' && c.data.text.startsWith('☀️'));
+  if (!midday) await page.waitForTimeout(5000);
+}
+ok('Point de mi-journée envoyé à l’heure choisie', !!midday, midday?.data.text.split('\n')[0]);
+
 // Suspendre
 await page.goto(BASE + '#/settings');
 await page.getByTestId('tg-linked').waitFor({ timeout: 15000 });

@@ -4,11 +4,13 @@ import { DurableObject } from 'cloudflare:workers';
 import type { DayLog, Task } from '../../src/db/types';
 import { expandTasks, isClosed } from '../../src/lib/expand';
 import { materializeRecord, patchRecord } from '../../src/lib/sync/stamp';
-import { mailMatches, parseFrom } from '../../src/lib/mailRules';
+import { mailExcluded, mailMatches, parseFrom } from '../../src/lib/mailRules';
+import { billTask, detectBill } from '../../src/lib/bills';
+import { stampRecord } from '../../src/lib/sync/stamp';
 import { Firestore, lookupUser, refreshIdToken, type FbEnv, type RemoteDoc } from './firestore';
-import { actionPatch, actionReply, planMessages, prefsOf, recapText, windowOf, type Action, type AssistantPrefs } from './plan';
+import { actionPatch, actionReply, planMessages, prefsOf, proactiveMessages, recapText, weekPlan, windowOf, type Action, type AssistantPrefs, type Suggestion } from './plan';
 import { closeMessage, sendMessage, tg, webhookSecret, type Button, type TgEnv } from './telegram';
-import { localNow } from './time';
+import { frDay, localNow } from './time';
 
 export interface Env extends FbEnv, TgEnv {
   ASSISTANT: DurableObjectNamespace<Assistant>;
@@ -27,6 +29,15 @@ const BUTTONS = (n: number): Button[][] => [
     { text: '📆 Demain', callback_data: `t:${n}` },
   ],
 ];
+
+/** Un bouton par suggestion encore à planifier (« Rappeler la mutuelle → jeudi »). */
+function suggestionButtons(n: number, list: (Suggestion & { done?: boolean })[], today: string): Button[][] | undefined {
+  const rows = list
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => !s.done)
+    .map(({ s, i }) => [{ text: `📅 ${s.title.length > 28 ? s.title.slice(0, 27) + '…' : s.title} → ${frDay(s.date, today)}`, callback_data: `p:${n}:${i}` }]);
+  return rows.length ? rows : undefined;
+}
 
 class HttpError extends Error {
   constructor(
@@ -50,6 +61,12 @@ export class Assistant extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS recs_series ON recs (tbl, series);
       CREATE TABLE IF NOT EXISTS sent (n INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE NOT NULL, at INTEGER NOT NULL, task_id TEXT, date TEXT, msg INTEGER, open INTEGER DEFAULT 0, text TEXT);
     `);
+    // v2 : échéances, tâches à faire et données des suggestions (colonnes ajoutées, rien n'est perdu).
+    for (const sql of ['ALTER TABLE recs ADD COLUMN due TEXT', 'ALTER TABLE recs ADD COLUMN live INTEGER', 'ALTER TABLE sent ADD COLUMN data TEXT']) {
+      try {
+        this.sql.exec(sql);
+      } catch {}
+    }
   }
 
   // ---------- petit stockage clé / valeur ----------
@@ -93,8 +110,8 @@ export class Assistant extends DurableObject<Env> {
     } else json = JSON.stringify(r);
     const occ = r.occurrenceDate || (r.seriesId && /_\d{4}-\d{2}-\d{2}$/.test(id) ? id.slice(-10) : null);
     this.sql.exec(
-      `INSERT INTO recs (tbl, id, date, end_date, occ, series, json) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (tbl, id) DO UPDATE SET date = excluded.date, end_date = excluded.end_date, occ = excluded.occ, series = excluded.series, json = excluded.json`,
+      `INSERT INTO recs (tbl, id, date, end_date, occ, series, json, due, live) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (tbl, id) DO UPDATE SET date = excluded.date, end_date = excluded.end_date, occ = excluded.occ, series = excluded.series, json = excluded.json, due = excluded.due, live = excluded.live`,
       doc.table,
       id,
       r.date ?? null,
@@ -102,6 +119,8 @@ export class Assistant extends DurableObject<Env> {
       occ ?? null,
       r.recurrence && !r.seriesId ? 1 : 0,
       json,
+      r.dueDate ?? null,
+      doc.table === 'tasks' && !r.deleted && r.status !== 'done' && !r.outcome ? 1 : 0,
     );
   }
 
@@ -124,12 +143,16 @@ export class Assistant extends DurableObject<Env> {
     const { from, to } = windowOf(today);
     return this.sql
       .exec<{ json: string }>(
-        `SELECT json FROM recs WHERE tbl = 'tasks' AND (series = 1 OR (date BETWEEN ? AND ?) OR (occ BETWEEN ? AND ?) OR (end_date >= ? AND date <= ?))`,
+        `SELECT json FROM recs WHERE tbl = 'tasks' AND (series = 1 OR (date BETWEEN ? AND ?) OR (occ BETWEEN ? AND ?) OR (end_date >= ? AND date <= ?)
+           OR (live = 1 AND (date IS NULL OR date < ? OR due BETWEEN ? AND ?)))`,
         from,
         to,
         from,
         to,
         from,
+        to,
+        today,
+        today,
         to,
       )
       .toArray()
@@ -165,6 +188,18 @@ export class Assistant extends DurableObject<Env> {
           throw err;
         }
       }
+      for (const p of proactiveMessages(tasks, this.log(today), prefs, nowMs, isSent)) {
+        const n = this.sql
+          .exec<{ n: number }>('INSERT INTO sent (key, at, date, open, text, data) VALUES (?, ?, ?, 0, ?, ?) RETURNING n', p.key, nowMs, p.date, p.text, JSON.stringify(p.suggestions))
+          .one().n;
+        try {
+          const msg = await sendMessage(this.env, chat, p.text, suggestionButtons(n, p.suggestions, today));
+          this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
+        } catch (err) {
+          this.sql.exec('DELETE FROM sent WHERE n = ?', n);
+          throw err;
+        }
+      }
       await this.closeFinished(chat);
       this.sql.exec('DELETE FROM sent WHERE at < ?', nowMs - 40 * 864e5);
       this.set('lastTick', nowMs);
@@ -192,6 +227,14 @@ export class Assistant extends DurableObject<Env> {
 
   // ---------- boutons « Fait », « Dans 1 h », « Demain » ----------
   async applyAction(action: Action, taskId: string, nowMs = Date.now()): Promise<string> {
+    return this.changeTask(taskId, nowMs, (t, prefs, today) => {
+      const patch = actionPatch(action, t, prefs, nowMs);
+      return { patch, reply: actionReply(action, patch, today) };
+    });
+  }
+
+  /** Modifie une tâche dans Firebase comme le ferait l'app (relecture si elle a changé entre-temps). */
+  async changeTask(taskId: string, nowMs: number, build: (t: Task, prefs: AssistantPrefs, today: string) => { patch: Partial<Task>; reply: string }): Promise<string> {
     const fs = this.fs();
     const prefs = this.prefs();
     const today = localNow(nowMs, prefs.tz).date;
@@ -202,7 +245,7 @@ export class Assistant extends DurableObject<Env> {
         const cur = doc.record as Task;
         if (cur.deleted) return '🗑 Cette tâche a été supprimée dans le planner.';
         if (isClosed(cur)) return '✅ Déjà cochée dans le planner.';
-        const patch = actionPatch(action, cur, prefs, nowMs);
+        const { patch, reply } = build(cur, prefs, today);
         rec = patchRecord(cur, patch, nowMs).record;
         try {
           await fs.put('tasks', rec, doc);
@@ -211,14 +254,14 @@ export class Assistant extends DurableObject<Env> {
           throw err;
         }
         this.store({ ...doc, record: rec });
-        return actionReply(action, patch, today);
+        return reply;
       }
       // Occurrence d'une tâche récurrente pas encore enregistrée : on la crée, comme le fait l'app.
       const m = /^(.*)_(\d{4}-\d{2}-\d{2})$/.exec(taskId);
       const series = m ? await fs.get('tasks', m[1]) : null;
       const v = series && !series.record.deleted ? expandTasks([series.record as Task], m![2], m![2]).find((x) => x.id === taskId) : undefined;
       if (!v) return "Je ne retrouve plus cette tâche dans le planner.";
-      const patch = actionPatch(action, v, prefs, nowMs);
+      const { patch, reply } = build(v, prefs, today);
       rec = materializeRecord(v, patch, nowMs);
       try {
         await fs.put('tasks', rec, null);
@@ -227,7 +270,7 @@ export class Assistant extends DurableObject<Env> {
         throw err;
       }
       this.store({ name: fs.docName('tasks', rec.id), table: 'tasks', record: rec, updateTime: '' });
-      return actionReply(action, patch, today);
+      return reply;
     }
     return 'La tâche vient de changer dans le planner, réessaie dans un instant.';
   }
@@ -237,8 +280,26 @@ export class Assistant extends DurableObject<Env> {
     if (u.callback_query) {
       const q = u.callback_query;
       if (!chat || q.message?.chat?.id !== chat) return;
-      const [a, n] = String(q.data || '').split(':');
-      const s = this.sql.exec<{ task_id: string; date: string; text: string }>('SELECT task_id, date, text FROM sent WHERE n = ?', Number(n)).toArray()[0];
+      const [a, n, i] = String(q.data || '').split(':');
+      const s0 = this.sql.exec<{ task_id: string; date: string; text: string; data: string | null }>('SELECT task_id, date, text, data FROM sent WHERE n = ?', Number(n)).toArray()[0];
+      const s = s0;
+      if ((a === 'p' || a === 'b' || a === 'i') && s0) {
+        let reply: string;
+        try {
+          reply = await this.onProactiveButton(a, s0, Number(i));
+        } catch (err: any) {
+          reply = 'Oups, le planner ne répond pas. Réessaie dans un instant.';
+          this.set('lastError', `${new Date().toISOString()} bouton : ${err?.message || err}`);
+        }
+        await tg(this.env, 'answerCallbackQuery', { callback_query_id: q.id, text: reply });
+        if (a !== 'p') await closeMessage(this.env, chat, q.message.message_id, `${s0.text}\n\n${reply}`).catch(() => {});
+        else {
+          const left = (JSON.parse(s0.data || '[]') as (Suggestion & { done?: boolean })[]).map((x, k) => (k === Number(i) ? { ...x, done: true } : x));
+          this.sql.exec('UPDATE sent SET data = ? WHERE n = ?', JSON.stringify(left), Number(n));
+          await tg(this.env, 'editMessageReplyMarkup', { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: suggestionButtons(Number(n), left, localNow(Date.now(), this.prefs().tz).date) || [] } }).catch(() => {});
+        }
+        return;
+      }
       if (a === 'x' && s) {
         let reply: string;
         try {
@@ -280,7 +341,7 @@ export class Assistant extends DurableObject<Env> {
         this.set('chat', msg.chat.id);
         this.set('chatName', msg.from?.username ? `@${msg.from.username}` : msg.from?.first_name || 'Telegram');
         this.set('linkcode', null);
-        await sendMessage(this.env, msg.chat.id, `C'est fait ${msg.from?.first_name || ''} ! 🌸 Je suis ton assistant Life Planner.\n\nChaque matin, je t'envoie le récap de ta journée, et je te rappelle tes rendez-vous et tes tâches. Tout se règle dans les Paramètres de l'app.\n\nCommandes : /aujourdhui pour ton récap maintenant.`);
+        await sendMessage(this.env, msg.chat.id, `C'est fait ${msg.from?.first_name || ''} ! 🌸 Je suis ton assistant Life Planner.\n\nChaque matin, je t'envoie le récap de ta journée, et je te rappelle tes rendez-vous et tes tâches. Tout se règle dans les Paramètres de l'app.\n\nCommandes : /aujourdhui pour ton récap, /semaine pour le plan des 7 prochains jours.`);
       } else if (msg.chat.id !== chat) {
         await sendMessage(this.env, msg.chat.id, "Ce lien a expiré. Ouvre Life Planner → Paramètres → Assistant Telegram, puis touche « Connecter Telegram ».");
       }
@@ -295,7 +356,17 @@ export class Assistant extends DurableObject<Env> {
       await sendMessage(this.env, chat, recapText(this.tasksAround(today), this.log(today), today));
       return;
     }
-    await sendMessage(this.env, chat, "Je t'écris pour tes récaps et tes rappels. Pour ajouter ou modifier quelque chose, utilise ton Life Planner.\n\n/aujourdhui : le récap de ta journée.");
+    if (/^\/(semaine|week)/i.test(text)) {
+      await this.pull().catch(() => {});
+      const prefs = this.prefs();
+      const today = localNow(Date.now(), prefs.tz).date;
+      const w = weekPlan(this.tasksAround(today), today);
+      const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, date, open, text, data) VALUES (?, ?, ?, 0, ?, ?) RETURNING n', `ask:${Date.now()}`, Date.now(), today, w.text, JSON.stringify(w.suggestions)).one().n;
+      const msg = await sendMessage(this.env, chat, w.text, suggestionButtons(n, w.suggestions, today));
+      this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
+      return;
+    }
+    await sendMessage(this.env, chat, "Je t'écris pour tes récaps et tes rappels. Pour ajouter ou modifier quelque chose, utilise ton Life Planner.\n\n/aujourdhui : le récap de ta journée\n/semaine : le plan des 7 prochains jours");
   }
 
   // ---------- e-mails importants (script Gmail) ----------
@@ -309,17 +380,54 @@ export class Assistant extends DurableObject<Env> {
   }
   mailRules() {
     const p = this.prefs();
-    return { active: !!this.chat() && p.mail && !p.paused && p.mailRules.length > 0, rules: p.mailRules };
+    const on = !!this.chat() && p.mail && !p.paused;
+    return { active: on && p.mailRules.length > 0, rules: p.mailRules, bills: on && p.bills };
+  }
+  async onBill(chat: number, m: { id?: string; from?: string; subject?: string; link?: string }, bill: ReturnType<typeof detectBill> & {}, today: string) {
+    const key = `mail:${m.id}`;
+    if (this.sql.exec('SELECT 1 FROM sent WHERE key = ?', key).toArray().length) return { sent: false };
+    const proposal = billTask(bill, today);
+    const link = m.link && /^https:\/\/mail\.google\.com\//.test(m.link) ? m.link : undefined;
+    const task = {
+      id: `mail-${String(m.id).replace(/[^A-Za-z0-9_-]/g, '')}`,
+      kind: 'task',
+      title: proposal.title,
+      priority: proposal.priority,
+      date: proposal.date,
+      ...(proposal.dueDate ? { dueDate: proposal.dueDate } : {}),
+      description: `${m.subject || ''}${link ? `\n${link}` : ''}`.trim(),
+      subtasks: [],
+      status: 'todo',
+    };
+    const what = bill.kind === 'devis' ? 'Devis' : bill.autoDebit ? 'Facture (prélèvement)' : 'Facture';
+    const due = bill.due ? ` · ${bill.kind === 'devis' ? 'valable jusqu’au' : bill.autoDebit ? 'prélevée le' : 'à régler avant le'} ${frDay(bill.due, today)}` : '';
+    const text = `🧾 ${what} de ${bill.vendor}${bill.amount ? ` · ${bill.amount}` : ''}${due}\n« ${m.subject || '(sans objet)'} »\n\nJe propose : ${proposal.title}, ${frDay(proposal.date, today)}.`;
+    const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, task_id, open, text, data) VALUES (?, ?, ?, 0, ?, ?) RETURNING n', key, Date.now(), parseFrom(m.from!).address, text, JSON.stringify({ task })).one().n;
+    const buttons: any[][] = [[{ text: '➕ Ajouter au planner', callback_data: `b:${n}` }, { text: 'Ignorer', callback_data: `i:${n}` }]];
+    if (link) buttons.push([{ text: 'Ouvrir dans Gmail', url: link }]);
+    try {
+      const msg = await sendMessage(this.env, chat, text, buttons);
+      this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
+    } catch (err) {
+      this.sql.exec('DELETE FROM sent WHERE n = ?', n);
+      throw err;
+    }
+    return { sent: true, bill: true };
   }
   async onMail(m: { id?: string; from?: string; subject?: string; snippet?: string; link?: string }) {
     const chat = this.chat();
-    const { active, rules } = this.mailRules();
-    if (!chat || !active || !m.id || !m.from) return { sent: false };
-    if (!mailMatches(rules, m.from, m.subject || '')) return { sent: false };
+    const { active, rules, bills } = this.mailRules();
+    if (!chat || !m.id || !m.from) return { sent: false };
+    const prefs = this.prefs();
+    const today = localNow(Date.now(), prefs.tz).date;
+    const excluded = mailExcluded(rules, m.from, m.subject || '');
+    const bill = bills && !excluded ? detectBill(m.from, m.subject || '', m.snippet || '', today) : null;
+    if (bill) return this.onBill(chat, m, bill, today);
+    if (!active || !mailMatches(rules, m.from, m.subject || '')) return { sent: false };
     const key = `mail:${m.id}`;
     if (this.sql.exec('SELECT 1 FROM sent WHERE key = ?', key).toArray().length) return { sent: false };
     const { name, address } = parseFrom(m.from);
-    const text = `✉️ E-mail important de ${name || address}${name ? ` (${address})` : ''}\n${m.subject || '(sans objet)'}${m.snippet ? `\n\n${m.snippet.slice(0, 200)}` : ''}`;
+    const text = `✉️ E-mail important de ${name || address}${name ? ` (${address})` : ''}\n${m.subject || '(sans objet)'}${m.snippet ? `\n\n${m.snippet.slice(0, 200)}${m.snippet.length > 200 ? '…' : ''}` : ''}`;
     const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, task_id, open, text) VALUES (?, ?, ?, 0, ?) RETURNING n', key, Date.now(), address, text).one().n;
     const buttons: any[][] = [];
     if (m.link && /^https:\/\/mail\.google\.com\//.test(m.link)) buttons.push([{ text: 'Ouvrir dans Gmail', url: m.link }]);
@@ -333,6 +441,27 @@ export class Assistant extends DurableObject<Env> {
     }
     return { sent: true };
   }
+  async onProactiveButton(a: string, s: { data: string | null; text: string }, i: number): Promise<string> {
+    const data = JSON.parse(s.data || 'null');
+    if (a === 'i') return '👌 Ignoré.';
+    if (a === 'p') {
+      const sug = (data as Suggestion[])?.[i];
+      if (!sug) return 'Suggestion expirée.';
+      const today = localNow(Date.now(), this.prefs().tz).date;
+      return this.changeTask(sug.taskId, Date.now(), () => ({ patch: { date: sug.date }, reply: `📅 « ${sug.title} » est planifiée ${frDay(sug.date, today)}.` }));
+    }
+    // b : créer la tâche proposée pour une facture ou un devis (id déterministe : un double appui ne crée pas de doublon).
+    const fs = this.fs();
+    const t: Task = data.task;
+    if (await fs.get('tasks', t.id)) return '✅ Déjà dans ton planner.';
+    const now = Date.now();
+    const base = { ...t, createdAt: now, updatedAt: now };
+    const rec = stampRecord(base, Object.keys(base), now);
+    await fs.put('tasks', rec, null);
+    this.store({ name: fs.docName('tasks', rec.id), table: 'tasks', record: rec, updateTime: '' });
+    return `✅ Ajouté au planner : « ${t.title} », ${frDay(t.date!, localNow(now, this.prefs().tz).date)}.`;
+  }
+
   /** « Plus jamais de cet expéditeur » : ajoute une exclusion aux règles, dans les réglages de l'app. */
   async muteSender(address: string): Promise<string> {
     const fs = this.fs();

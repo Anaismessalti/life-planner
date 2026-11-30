@@ -659,6 +659,18 @@ function TelegramCard() {
                 <input type="time" className="input py-2" value={p.recapTime} onChange={(e) => save({ recapTime: e.target.value || '08:00' })} data-testid="tg-recap-time" />
               </Field>
             )}
+            <Toggle checked={p.weekly} onChange={(v) => save({ weekly: v })} label="Plan de la semaine (le dimanche)" />
+            {p.weekly && (
+              <Field label="Heure du plan de la semaine" hint="Ta semaine jour par jour, tes échéances, tes jours légers, et des tâches « Plus tard » à caser en un bouton.">
+                <input type="time" className="input py-2" value={p.weeklyTime} onChange={(e) => save({ weeklyTime: e.target.value || '19:00' })} data-testid="tg-weekly-time" />
+              </Field>
+            )}
+            <Toggle checked={p.midday} onChange={(v) => save({ midday: v })} label="Point de mi-journée" />
+            {p.midday && (
+              <Field label="Heure du point" hint="Ce qu'il reste à faire, et si ta journée est légère, des tâches à ajouter.">
+                <input type="time" className="input py-2" value={p.middayTime} onChange={(e) => save({ middayTime: e.target.value || '13:00' })} data-testid="tg-midday-time" />
+              </Field>
+            )}
             <Field label="Rappel des rendez-vous" hint="Un rendez-vous peut avoir son propre délai (champ « Rappel »). Un rendez-vous décalé ou annulé est pris en compte.">
               <select className="input py-2 text-sm" value={p.eventsBefore} onChange={(e) => save({ eventsBefore: Number(e.target.value) })}>
                 <option value={0}>À l'heure</option>
@@ -719,6 +731,7 @@ function MailAlerts({ p, save }: { p: AssistantPrefs; save: (x: Partial<Assistan
       <Toggle checked={p.mail} onChange={(v) => save({ mail: v })} label="Alertes pour les e-mails importants" />
       {p.mail && (
         <>
+          <Toggle checked={p.bills} onChange={(v) => save({ bills: v })} label="Repérer les factures et devis (tâche proposée)" />
           <Field label="Ce qui est important" hint="Un par ligne : une adresse (anna@exemple.fr), un domaine (@mutuelle.fr) ou un mot de l'objet (impôts). Mets « - » devant pour exclure.">
             <textarea
               className="input min-h-[96px] text-sm"

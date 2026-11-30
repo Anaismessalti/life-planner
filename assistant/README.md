@@ -6,6 +6,9 @@ Un petit serveur gratuit (Cloudflare Workers) qui t'écrit sur Telegram à parti
 - **un rappel avant chaque rendez-vous** (délai par défaut dans les Paramètres, ou celui du rendez-vous). Un rendez-vous décalé est rappelé à sa nouvelle heure ; annulé ou supprimé, il n'est plus rappelé ;
 - **un rappel pour les tâches qui ont une heure et un « Rappel »** (ou « à faire absolument » à leur heure), avec les boutons **Fait**, **Dans 1 h** et **Demain**, qui modifient la même tâche dans le planner. Une tâche déjà cochée n'est pas relancée, et si tu la coches dans l'app après le rappel, les boutons disparaissent du message.
 
+- **le plan de la semaine**, le dimanche soir : chaque jour, tes échéances, tes jours les plus légers, et jusqu'à 3 tâches « Plus tard » proposées sur ces jours, planifiées en un bouton (aussi à la demande avec `/semaine`) ;
+- **le point de mi-journée** : ce qu'il te reste, et si ta journée est légère, des tâches à ajouter en un bouton ;
+- **les factures et devis** reçus dans Gmail : montant et date limite repérés, et la tâche proposée (« Payer la facture EDF (84,20 €) » deux jours avant l'échéance, « Répondre au devis… ») ajoutée au planner en un bouton ;
 - **les e-mails importants** (facultatif) : tu listes dans les Paramètres les expéditeurs, domaines ou mots-clés qui comptent ; un petit script installé dans ton Gmail te prévient sur Telegram, avec « Ouvrir dans Gmail » et « Plus jamais de cet expéditeur ».
 
 Il fonctionne même iPhone verrouillé et app fermée : il lit chaque minute ta synchronisation Firebase (celle que l'app utilise déjà).
@@ -67,7 +70,7 @@ Ensuite, chaque modification de l'assistant est remise en ligne automatiquement.
 3. Sur ordinateur ou iPad, ouvre https://script.google.com avec ton compte Gmail → **Nouveau projet**, remplace le code par le script copié, enregistre.
 4. En haut, choisis la fonction **installer** puis **Exécuter**, et autorise l'accès (Google affiche « application non validée » : c'est ton propre script, choisis « Paramètres avancés → Accéder au projet »).
 
-Le script tourne chez Google toutes les 5 minutes, regarde les e-mails non lus des 2 derniers jours et n'envoie à l'assistant que ceux qui correspondent à tes règles (expéditeur, objet et début du texte). Tes règles se modifient ensuite uniquement dans l'app.
+Le script tourne chez Google toutes les 5 minutes, regarde les e-mails non lus des 2 derniers jours et n'envoie à l'assistant que ceux qui correspondent à tes règles ou qui parlent de facture ou de devis (expéditeur, objet et début du texte). Le repérage des factures se fait par mots-clés, sans IA : il est gratuit, mais peut rater un e-mail mal formulé. Tes règles se modifient ensuite uniquement dans l'app.
 
 ## Tester le parcours complet
 
