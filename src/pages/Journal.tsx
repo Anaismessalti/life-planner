@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Dices, MapPin, Plus, Settings as Cog, Trash2, User } from 'lucide-react';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { GrowText, SavedText, Section, Segmented, toast } from '../components/ui';
+import { GrowText, SavedText, Segmented, toast } from '../components/ui';
 import { JournalRead } from './JournalRead';
 import { create, db, update } from '../db/db';
 import type { Contact, DayItem, DayLog, ISODate, Tracker } from '../db/types';
-import { WEEKDAYS_SHORT, addDays, addMonths, capitalize, fmt, fmtMonth, isISODate, monthOf, monthStart, range, relativeDay, weekStart } from '../lib/dates';
+import { addDays, capitalize, fmt, isISODate, range, relativeDay, weekStart } from '../lib/dates';
 import { eur, parseAmount } from '../lib/finance';
 import { useToday } from '../lib/hooks';
 import { COLORS, Icon } from '../lib/icons';
@@ -409,18 +409,8 @@ export function JournalPage() {
       ) : tab === 'fmj' ? (
         <FmjView date={date} setDate={setDate} today={today} logs={logs} />
       ) : tab === 'day' ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
-          <DayEditor date={date} setDate={setDate} today={today} log={log} trackers={trackers} contacts={contacts} />
-          <MonthCalendar
-            logs={logs}
-            selected={date}
-            today={today}
-            onPick={(d) => {
-              setDate(d);
-              topRef.current?.scrollIntoView({ behavior: 'smooth' });
-            }}
-          />
-        </div>
+        // Le calendrier du mois a été retiré (30/11/2026 : « le calendrier sert à rien ») ; on change de jour avec ‹ › et la bande de la semaine.
+        <DayEditor date={date} setDate={setDate} today={today} log={log} logs={logs} trackers={trackers} contacts={contacts} />
       ) : (
         <Suspense fallback={<div className="min-h-[60vh]" />}>
           <AnalyticsView logs={logs} trackers={trackers} contacts={contacts} today={today} />
@@ -653,7 +643,7 @@ const OPEN_KEY = 'lp-journal-open-groups-v2';
 const DEFAULT_OPEN = ['sorties'];
 const MORE_KEY = 'lp-journal-more';
 
-function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: ISODate; setDate: (d: ISODate) => void; today: ISODate; log?: DayLog; trackers: Tracker[]; contacts: Contact[] }) {
+function DayEditor({ date, setDate, today, log, logs, trackers, contacts }: { date: ISODate; setDate: (d: ISODate) => void; today: ISODate; log?: DayLog; logs: DayLog[]; trackers: Tracker[]; contacts: Contact[] }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState(log?.text || '');
   const items = log?.items || [];
@@ -807,13 +797,19 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
           Revenir à aujourd'hui
         </button>
       )}
+      <WeekStrip logs={logs} selected={date} today={today} onPick={setDate} />
 
+      {/* iPad et Mac : humeur à gauche, type de journée à droite, puis les rubriques sur deux colonnes. */}
+      <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
+      <div className="space-y-5">
       <div className="space-y-2">
         <MoodPicker date={date} value={log?.mood} />
       </div>
 
       <FeelingsPicker date={date} value={log?.feelings} part="hendaye" />
+      </div>
 
+      <div className="space-y-5">
       <DayTypeRow
         date={date}
         log={log}
@@ -838,7 +834,10 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
           onDone={() => setEditing(null)}
         />
       )}
+      </div>
+      </div>
 
+      <div className="space-y-5 lg:columns-2 lg:gap-5 lg:space-y-0 lg:[&>*]:mb-5 [&>*]:break-inside-avoid">
       {groups.map(({ g, list }) => (
         <section key={g} className="card overflow-hidden border-l-4" style={{ borderLeftColor: GROUP_COLOR[g] }} data-testid="journal-group">
           <button
@@ -926,6 +925,7 @@ function DayEditor({ date, setDate, today, log, trackers, contacts }: { date: IS
           )}
         </section>
       ))}
+      </div>
 
       <SleptAtCard date={date} log={log} contacts={contacts} />
 
@@ -1258,81 +1258,35 @@ function ItemPanel({
   );
 }
 
-/** Calendrier du mois coloré par humeur : sert à choisir un jour à compléter ou à modifier. */
-function MonthCalendar({ logs, selected, today, onPick }: { logs: DayLog[]; selected: ISODate; today: ISODate; onPick: (d: ISODate) => void }) {
-  const [month, setMonth] = useState(monthOf(selected));
-  useEffect(() => setMonth(monthOf(selected)), [selected]);
+/**
+ * Bande des 7 derniers jours (remplace le calendrier du mois, jugé inutile) : un geste pour changer de jour,
+ * la couleur de l'humeur en pastille, sans grille à déchiffrer.
+ */
+function WeekStrip({ logs, selected, today, onPick }: { logs: DayLog[]; selected: ISODate; today: ISODate; onPick: (d: ISODate) => void }) {
+  const end = selected >= addDays(today, -3) ? today : addDays(selected, 3);
+  const days = range(addDays(end, -6), end);
   const byDate = useMemo(() => new Map(logs.map((l) => [l.date, l])), [logs]);
-  const gridStart = weekStart(monthStart(month));
-  const days = range(gridStart, addDays(gridStart, 41));
   return (
-    <Section
-      title={fmtMonth(month)}
-      action={
-        <div className="flex">
-          <button className="icon-btn h-10 w-10" onClick={() => setMonth(addMonths(month, -1))} aria-label="Mois précédent">
-            <ChevronLeft size={18} />
+    <div className="grid grid-cols-7 gap-1.5" data-testid="week-strip">
+      {days.map((d) => {
+        const l = byDate.get(d);
+        const m = l?.mood ? MOODS[l.mood - 1] : undefined;
+        const on = d === selected;
+        return (
+          <button
+            key={d}
+            onClick={() => onPick(d)}
+            className={`flex flex-col items-center gap-1 rounded-2xl py-2 transition active:scale-95 ${on ? 'bg-rasp text-onaccent shadow-soft' : 'bg-sunk/70 text-ink hover:bg-blush'}`}
+            aria-label={`${fmt(d, 'EEEE d MMMM')}${m ? ' · ' + m.label : ''}`}
+            aria-pressed={on}
+            data-testid={`strip-${d}`}
+          >
+            <span className={`text-[11px] font-semibold uppercase tracking-wider ${on ? '' : 'text-soft'}`}>{fmt(d, 'EEEEE')}</span>
+            <span className="font-serif text-xl leading-none">{Number(d.slice(8))}</span>
+            <span className="h-2 w-2 rounded-full" style={{ background: m ? m.color : 'transparent', boxShadow: m && on ? '0 0 0 2px rgb(var(--c-onaccent))' : undefined }} />
           </button>
-          <button className="icon-btn h-10 w-10" onClick={() => setMonth(addMonths(month, 1))} aria-label="Mois suivant">
-            <ChevronRight size={18} />
-          </button>
-        </div>
-      }
-    >
-      <div className="card p-3" data-testid="month-calendar">
-        <div className="grid grid-cols-7 pb-1 text-center">
-          {WEEKDAYS_SHORT.map((w) => (
-            <div key={w} className="label py-1 text-[10px]">
-              {w}
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 gap-1">
-          {days.map((d) => {
-            const l = byDate.get(d);
-            const m = l?.mood ? MOODS[l.mood - 1] : undefined;
-            const out = monthOf(d) !== month;
-            const future = d > today;
-            const hend = l?.feelings?.some((f) => f.id === 'hendaye');
-            return (
-              <button
-                key={d}
-                disabled={future}
-                onClick={() => onPick(d)}
-                className={`relative flex aspect-square flex-col items-center justify-center rounded-xl text-xs transition ${out ? 'opacity-30' : ''} ${d === selected ? 'ring-2 ring-plum' : ''} ${future ? 'opacity-40' : ''}`}
-                style={{
-                  background: m ? m.color : 'rgb(var(--c-blush) / 0.5)',
-                  color: m && m.value >= 4 ? '#fff' : undefined,
-                }}
-                aria-label={`${fmt(d, 'd MMMM')}${m ? ' · ' + m.label : ''}`}
-                data-testid={`cal-${d}`}
-              >
-                <span className="font-semibold">{Number(d.slice(8))}</span>
-                {hend && <span className="absolute right-1 top-0.5 text-[8px] font-bold">H</span>}
-                {l && l.items.length > 0 && (
-                  <span className="absolute bottom-1 flex gap-0.5">
-                    {l.items.slice(0, 3).map((i) => (
-                      <span key={i.trackerId} className="h-1 w-1 rounded-full bg-current opacity-80" />
-                    ))}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11px] text-soft">
-          {MOODS.map((m) => (
-            <span key={m.value} className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />
-              <span className="font-serif text-[13px] italic">{m.label}</span>
-            </span>
-          ))}
-          <span className="inline-flex items-center gap-1">
-            <span className="text-[9px] font-bold">H</span> HENDAYE
-          </span>
-        </div>
-        <p className="mt-2 text-center text-[11px] text-soft">Touche un jour pour le compléter ou le modifier.</p>
-      </div>
-    </Section>
+        );
+      })}
+    </div>
   );
 }
