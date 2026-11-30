@@ -113,6 +113,37 @@ await B.page.waitForTimeout(500);
 const gro = await B.page.evaluate(() => new Promise((r) => { const q = indexedDB.open('life-planner'); q.onsuccess = () => { const t = q.result.transaction('groceries').objectStore('groceries').getAll(); t.onsuccess = () => r(t.result); }; }));
 ok('Courses : article coché sur l’iPhone, à acheter sur le Mac, liste sans doublon', gro.find((g) => g.id === 'gr-bananes')?.need === true && new Set(gro.map((g) => g.name)).size === gro.length, `${gro.length} articles`);
 
+// Même journée notée sur les deux appareils hors ligne : chacun coche une activité différente, les deux restent.
+const readDay = (page) => page.evaluate(() => new Promise((r) => { const q = indexedDB.open('life-planner'); q.onsuccess = () => { const t = q.result.transaction('daylogs').objectStore('daylogs').getAll(); t.onsuccess = () => r(t.result); }; }));
+async function tapTracker(page, skip) {
+  await page.goto(BASE + '#/journal');
+  await page.waitForTimeout(500);
+  let btns = page.locator('[data-testid^="tracker-"]').locator('visible=true');
+  if (!(await btns.count())) { await page.locator('[data-testid^="group-"]').first().click(); await page.waitForTimeout(300); btns = page.locator('[data-testid^="tracker-"]').locator('visible=true'); }
+  const n = await btns.count();
+  for (let i = 0; i < n; i++) {
+    const id = (await btns.nth(i).getAttribute('data-testid')).slice(8);
+    if (id === skip) continue;
+    await btns.nth(i).click();
+    await page.waitForTimeout(400);
+    return id;
+  }
+}
+await A.ctx.setOffline(true);
+await B.ctx.setOffline(true);
+const tA = await tapTracker(A.page);
+const tB = await tapTracker(B.page, tA);
+await A.ctx.setOffline(false);
+await B.ctx.setOffline(false);
+await sync(A.page);
+await sync(B.page);
+await sync(A.page);
+for (const [n, d] of [['iPhone', A], ['Mac', B]]) {
+  const logs = await readDay(d.page);
+  const items = logs.flatMap((l) => (l.deleted ? [] : l.items.map((i) => i.trackerId)));
+  ok(`${n} : même journée, activité de l’iPhone ET du Mac gardées`, tA && tB && items.includes(tA) && items.includes(tB), `${tA} + ${tB}`);
+}
+
 // Isolation : un autre compte ne voit rien
 const C = await device('Intrus', devices['iPhone 13']);
 await C.page.locator('textarea[placeholder*="firebaseConfig"]').fill(CFG);

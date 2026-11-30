@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { stampElements } from '../lib/sync/elements';
 import type {
   BaseRecord,
   BudgetCategory,
@@ -122,7 +123,7 @@ export function now(): number {
   return clock;
 }
 
-const META_FIELDS = new Set(['id', 'createdAt', 'updatedAt', '_ts']);
+const META_FIELDS = new Set(['id', 'createdAt', 'updatedAt', '_ts', '_el']);
 
 /**
  * Écritures « discrètes » (migrations, réparations au démarrage) : horodatées juste après la valeur
@@ -139,15 +140,19 @@ export async function quietly<R>(fn: () => Promise<R>): Promise<R> {
   }
 }
 
-function stamp<T extends BaseRecord>(rec: T, fields: string[], t: number): T {
+function stamp<T extends BaseRecord>(rec: T, fields: string[], t: number, before?: BaseRecord): T {
   const ts = { ...(rec._ts || {}) };
+  let el = rec._el;
   for (const f of fields) {
     if (META_FIELDS.has(f)) continue;
     const prev = ts[f] ?? rec.createdAt ?? 0;
     // Horloge d'un autre appareil en avance : on reste toujours après la valeur précédente.
     ts[f] = quiet ? prev + 1 : Math.max(t, prev + 1);
+    // Listes à éléments (activités du jour, étapes…) : chaque élément garde son propre horodatage.
+    const stamps = stampElements((before as any)?.[f], (rec as any)[f], el?.[f], prev, ts[f]);
+    if (stamps) el = { ...(el || {}), [f]: stamps };
   }
-  return { ...rec, updatedAt: t, _ts: ts };
+  return { ...rec, updatedAt: t, _ts: ts, ...(el ? { _el: el } : {}) };
 }
 
 function queue(table: TableName, rec: BaseRecord) {
@@ -171,7 +176,15 @@ export async function create<T extends BaseRecord>(
   if (opts) {
     const ts = { ...(rec._ts || {}) };
     for (const k of Object.keys(ts)) if (!opts.fresh.includes(k)) ts[k] = Math.min(opts.baseTs, t);
-    rec = { ...rec, _ts: ts };
+    let el = rec._el;
+    if (el) {
+      el = { ...el };
+      for (const f of Object.keys(el)) {
+        if (opts.fresh.includes(f)) continue;
+        el[f] = Object.fromEntries(Object.entries(el[f]).map(([k, v]) => [k, Math.sign(v) * Math.min(opts.baseTs, t)]));
+      }
+    }
+    rec = { ...rec, _ts: ts, ...(el ? { _el: el } : {}) };
   }
   await db.transaction('rw', db.table_(table), db.outbox, async () => {
     await db.table_(table).put(rec);
@@ -194,7 +207,7 @@ export async function update<T extends BaseRecord>(table: TableName, id: string,
     }
     const merged = { ...cur, ...patch } as T;
     for (const k of Object.keys(patch)) if ((patch as any)[k] === undefined) delete (merged as any)[k];
-    result = stamp(merged, changed, now());
+    result = stamp(merged, changed, now(), cur);
     await db.table_(table).put(result);
     await queue(table, result);
   });
