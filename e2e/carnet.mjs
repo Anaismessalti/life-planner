@@ -156,7 +156,36 @@ await page.getByTestId('watch-add').click();
 await page.waitForTimeout(400);
 await page.goto(BASE + '#/notes/films');
 await page.waitForSelector('[data-testid=media]');
-ok('Un film vu au ciné apparaît tout de suite dans Films & livres (« Vu ou lu cette semaine »)', (await page.getByTestId('media-recent').textContent()).includes('Wicked'));
+ok('Un film vu au ciné n’est pas dans « En cours »', !(await page.getByTestId('media').innerText()).includes('Wicked'));
+await page.getByTestId('media-filter-envie').click();
+ok('… ni dans « À voir »', !(await page.getByTestId('media').innerText()).includes('Wicked'));
+await page.getByTestId('media-filter-fini').click();
+ok('… il est dans « Vus & lus », avec « À noter »', (await page.getByTestId('media').innerText()).includes('Wicked') && (await page.getByTestId('media-to-rate').count()) > 0);
+// Un film de la liste « À voir », tapé à la main avec une autre ponctuation, et OK sans appuyer sur + : il passe dans Vus.
+await page.getByTestId('media-filter-envie').click();
+await page.getByTestId('media-add').click();
+await page.getByTestId('media-title').fill('Spider-Man : Across the Spider-Verse');
+await page.getByTestId('media-editor').getByRole('button', { name: 'Film', exact: true }).click();
+await page.getByTestId('media-status-envie').click();
+await page.getByTestId('media-save').click();
+await page.waitForTimeout(400);
+const sp0 = (await idb('media')).find((m) => m.title.startsWith('Spider'));
+ok('Préparation : le film est dans « À voir »', sp0?.status === 'envie' && sp0?.kind === 'film', JSON.stringify(sp0));
+await page.goto(BASE + '#/journal');
+await page.waitForSelector('[data-testid=day-editor]');
+for (let i = 0; i < 2; i++) { await page.getByRole('button', { name: 'Jour précédent' }).click(); await page.waitForTimeout(300); }
+if (!(await page.getByTestId('tracker-tr-ecran').isVisible())) await page.getByTestId('group-moi').click();
+await page.getByTestId('tracker-tr-ecran').click();
+await page.getByTestId('watch-title').fill('spider man across the spider verse');
+await page.getByTestId('with-done').click();
+await page.waitForTimeout(500);
+const sp = (await idb('media')).filter((m) => m.title.toLowerCase().startsWith('spider'));
+ok('Journal : le film « à voir » passe en Vu, sans doublon', sp.length === 1 && sp[0].status === 'fini' && sp[0].finishedAt === '2026-11-27', JSON.stringify(sp));
+ok('… et la journée garde le titre', (await idb('daylogs')).find((l) => l.date === '2026-11-27')?.items.find((i) => i.trackerId === 'tr-ecran')?.media?.id === sp[0]?.id);
+await page.goto(BASE + '#/notes/films');
+await page.waitForSelector('[data-testid=media]');
+await page.getByTestId('media-filter-envie').click();
+ok('Il a quitté « À voir »', !(await page.getByTestId('media').innerText()).includes('Spider'));
 
 // --- Random thoughts ---
 await page.goto(BASE + '#/notes/thoughts');

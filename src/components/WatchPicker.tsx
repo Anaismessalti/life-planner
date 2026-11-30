@@ -1,16 +1,29 @@
 // Dans le journal : quel film ou quelle série j'ai vu. Le titre rejoint « Films & livres », où je complète ensuite.
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Clapperboard, Plus, Tv } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MutableRefObject } from 'react';
 import { db, update } from '../db/db';
 import type { DayItem, ISODate, Media } from '../db/types';
 import { navigate } from '../lib/ui-store';
-import { linkWatched } from '../lib/watch';
+import { linkWatched, normTitle, watchToast } from '../lib/watch';
 import { Segmented, toast } from './ui';
 
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const norm = normTitle;
 
-export function WatchPicker({ date, item, filmOnly, onChange }: { date: ISODate; item: DayItem; filmOnly?: boolean; onChange: (p: Partial<DayItem>) => void }) {
+export function WatchPicker({
+  date,
+  item,
+  filmOnly,
+  onChange,
+  flushRef,
+}: {
+  date: ISODate;
+  item: DayItem;
+  filmOnly?: boolean;
+  onChange: (p: Partial<DayItem>) => void;
+  /** « OK » du panneau : un titre tapé mais pas encore validé avec + est enregistré quand même. */
+  flushRef?: MutableRefObject<(() => Promise<boolean>) | null>;
+}) {
   const [kind, setKind] = useState<'film' | 'serie'>(item.media?.kind || 'film');
   const [text, setText] = useState('');
   const media = useLiveQuery(() => db.media.toArray(), [], [] as Media[]);
@@ -30,8 +43,15 @@ export function WatchPicker({ date, item, filmOnly, onChange }: { date: ISODate;
     const m = await linkWatched(title, k, date);
     onChange({ media: m });
     setText('');
-    toast(`« ${m.title} » ajouté à Films & livres`);
+    toast(watchToast(m.title, k, (await db.media.get(m.id))?.status));
   };
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = item.media || !text.trim() ? null : async () => (await pick(text), true);
+    return () => {
+      flushRef.current = null;
+    };
+  });
   const sub = 'text-[11px] font-medium uppercase tracking-wider text-soft';
 
   if (item.media)
@@ -41,7 +61,9 @@ export function WatchPicker({ date, item, filmOnly, onChange }: { date: ISODate;
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blush text-plum">{item.media.kind === 'film' ? <Clapperboard size={17} /> : <Tv size={17} />}</span>
           <div className="min-w-0 flex-1">
             <div className="truncate font-serif text-lg font-semibold text-plum">{linked?.title || item.media.title}</div>
-            <div className="text-xs text-soft">{item.media.kind === 'film' ? 'Film' : 'Série'} · dans Films & livres</div>
+            <div className="text-xs text-soft">
+              {item.media.kind === 'film' ? 'Film' : 'Série'} · {linked?.status === 'fini' ? 'rangé dans Vus' : linked?.status === 'encours' ? 'dans En cours' : 'dans Films & livres'}
+            </div>
           </div>
           <button className="text-xs text-soft underline" onClick={() => onChange({ media: undefined })} data-testid="watch-change">
             Changer

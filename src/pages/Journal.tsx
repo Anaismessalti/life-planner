@@ -1022,6 +1022,7 @@ function ItemPanel({
   const fmtA = (a?: number) => (a ? String(a).replace('.', ',') : '');
   const [amountText, setAmountText] = useState(fmtA(amount));
   const busy = useRef(false);
+  const watchFlush = useRef<(() => Promise<boolean>) | null>(null);
   useEffect(() => setAmountText(fmtA(amount)), [amount]);
   const people = contacts.filter((c) => c.kind === 'person');
   const places = contacts.filter((c) => c.kind === 'place');
@@ -1145,7 +1146,7 @@ function ItemPanel({
 
   return (
     <div className="anim-rise space-y-3 rounded-2xl bg-blush/50 p-3" data-testid="item-panel">
-      {(formOf(tracker) === 'watch' || tracker.id === 'tr-cinema') && <WatchPicker date={date} item={item} filmOnly={tracker.id === 'tr-cinema'} onChange={onChange} />}
+      {(formOf(tracker) === 'watch' || tracker.id === 'tr-cinema') && <WatchPicker date={date} item={item} filmOnly={tracker.id === 'tr-cinema'} onChange={onChange} flushRef={watchFlush} />}
       {isOuting(tracker) && (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -1245,8 +1246,10 @@ function ItemPanel({
         </button>
         <button
           className="btn-primary ml-auto px-5 py-2 text-xs"
-          onClick={() => {
-            if ((formOf(tracker) === 'watch' || tracker.id === 'tr-cinema') && !item.media) toast('Écris le titre pour qu’il aille dans Films & livres');
+          onClick={async () => {
+            const watch = formOf(tracker) === 'watch' || tracker.id === 'tr-cinema';
+            const flushed = watch && !item.media && watchFlush.current ? await watchFlush.current() : false;
+            if (watch && !item.media && !flushed) toast('Écris le titre pour qu’il aille dans Films & livres');
             onDone();
           }}
           data-testid="with-done"
