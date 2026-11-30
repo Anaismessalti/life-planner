@@ -15,12 +15,18 @@ export async function tg<T = any>(e: TgEnv, method: string, body: Record<string,
     body: JSON.stringify(body),
   });
   const b: any = await r.json().catch(() => ({}));
-  if (!b.ok) throw new Error(`Telegram ${method} : ${b.description || r.status}`);
+  if (!b.ok) throw Object.assign(new Error(`Telegram ${method} : ${b.description || r.status}`), { code: Number(b.error_code || r.status) });
   return b.result as T;
 }
 
+/** Telegram refuse les messages de plus de 4096 caractères. */
+const clip = (t: string) => (t.length > 4000 ? `${t.slice(0, 3990)}\n…` : t);
+
+/** Erreur définitive (message refusé) : inutile de réessayer. 429 = trop de messages, on réessaiera. */
+export const permanent = (err: any) => typeof err?.code === 'number' && err.code >= 400 && err.code < 500 && err.code !== 429;
+
 export const sendMessage = (e: TgEnv, chat: number, text: string, buttons?: Button[][]) =>
-  tg<{ message_id: number }>(e, 'sendMessage', { chat_id: chat, text, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}) });
+  tg<{ message_id: number }>(e, 'sendMessage', { chat_id: chat, text: clip(text), ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}) });
 
 /** Remplace le texte d'un message déjà envoyé et retire ses boutons. */
 export const closeMessage = (e: TgEnv, chat: number, messageId: number, text: string) =>

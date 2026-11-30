@@ -33,7 +33,7 @@ export function guessCategory(merchant: string, known: { id: string; name: strin
 /** Identifiant stable : le même paiement envoyé deux fois (Raccourci relancé) ne crée pas de doublon. */
 export function payId(merchant: string, amount: number, at: number) {
   let h = 0;
-  for (const c of `${merchant}|${amount}|${Math.floor(at / 120000)}`) h = (h * 31 + c.charCodeAt(0)) | 0;
+  for (const c of `${merchant}|${amount}|${at}`) h = (h * 31 + c.charCodeAt(0)) | 0;
   return `pay-${(h >>> 0).toString(36)}`;
 }
 

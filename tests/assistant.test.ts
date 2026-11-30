@@ -1,7 +1,7 @@
 // Assistant Telegram : logique pure (rappels, récap, boutons) et compatibilité avec la fusion de la synchro.
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../src/db/types';
-import { actionPatch, planMessages, recapText } from '../assistant/src/plan';
+import { actionPatch, actionReply, planMessages, recapText, snoozeAt, snoozeReply } from '../assistant/src/plan';
 import { DEFAULT_ASSISTANT_PREFS } from '../src/lib/assistantPrefs';
 import { localNow } from '../assistant/src/time';
 import { mergeRecords } from '../src/lib/sync/merge';
@@ -97,7 +97,7 @@ describe('récap du matin', () => {
     task({ title: 'rappeler la mutuelle', date: '2026-11-30', priority: 'must' }),
   ];
   it('le texte de l’exemple', () => {
-    expect(recapText(data, undefined, '2026-11-30')).toBe("Aujourd'hui, tu as kiné à 11 h et un dîner à 20 h. Ta priorité : rappeler la mutuelle.");
+    expect(recapText(data, undefined, '2026-11-30')).toBe("☀️ Bonjour ! Aujourd'hui, tu as kiné à 11 h et un dîner à 20 h. Ta priorité : rappeler la mutuelle.");
   });
   it('mes essentiels du jour priment', () => {
     const other = task({ title: 'envoyer le dossier', date: '2026-11-30' });
@@ -111,7 +111,7 @@ describe('récap du matin', () => {
     expect(planMessages(data, undefined, p, T0 + min(1), (k) => k === 'recap:2026-11-30').some((m) => m.kind === 'recap')).toBe(false);
   });
   it('journée vide', () => {
-    expect(recapText([], undefined, '2026-11-30')).toBe("Aujourd'hui, aucun rendez-vous.");
+    expect(recapText([], undefined, '2026-11-30')).toBe("☀️ Bonjour ! Aujourd'hui, aucun rendez-vous.");
   });
 });
 
@@ -136,6 +136,16 @@ describe('boutons Telegram → même tâche dans le planner', () => {
   });
   it('« Demain » garde l’heure', () => {
     expect(actionPatch('tomorrow', t, prefs, T0)).toEqual({ date: '2026-12-01' });
+  });
+  it('rappel « la veille » : « Demain » décale d’un jour après la tâche, « Dans 1 h » ne déplace pas la tâche', () => {
+    const tmw = task({ title: 'Dossier CAF', date: '2026-12-01', time: '10:00', remindBefore: 1440 });
+    expect(actionPatch('tomorrow', tmw, prefs, T0)).toEqual({ date: '2026-12-02' });
+    expect(actionReply('tomorrow', { date: '2026-12-02' }, '2026-11-30')).toBe('📆 Reportée au mercredi 2 décembre.');
+    const at = snoozeAt(tmw, prefs, T0);
+    expect(at).not.toBeNull();
+    expect(snoozeReply(at!, '2026-11-30')).toBe('⏳ Je te le rappelle à 11 h, sans changer la tâche.');
+    // Tâche dans moins d'une heure : « Dans 1 h » décale bien la tâche elle-même.
+    expect(snoozeAt(t, prefs, T0 + min(6))).toBeNull();
   });
   it('occurrence récurrente : créée cochée, sans écraser une version cochée ailleurs', () => {
     const s = task({ title: 'Médicament', date: '2026-11-01', time: '10:05', remindBefore: 0, recurrence: { freq: 'daily', interval: 1 } });
@@ -278,16 +288,33 @@ describe('script Gmail exécuté', () => {
       { id: 'b', from: 'Zara <news@zara.com>', subject: 'Soldes', body: 'Promos' },
       { id: 'c', from: 'Salon <salon@gmail.com>', subject: 'Votre coiffeur vous attend', body: 'à samedi' },
     ];
-    const GmailApp = { search: () => mails.map((m) => ({ getId: () => 't' + m.id, getMessages: () => [{ getId: () => m.id, isUnread: () => true, getFrom: () => m.from, getSubject: () => m.subject, getPlainBody: () => m.body }] })) };
+    const GmailApp = { search: () => mails.map((m) => ({ getId: () => 't' + m.id, getMessages: () => [{ getId: () => m.id, isUnread: () => true, getDate: () => new Date(), getFrom: () => m.from, getSubject: () => m.subject, getPlainBody: () => m.body }] })) };
     const ScriptApp = { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() {} }) }) }) };
     new Function('UrlFetchApp', 'PropertiesService', 'GmailApp', 'ScriptApp', `${gmailScript('https://x.workers.dev', 'k')}; installer();`)(UrlFetchApp, PropertiesService, GmailApp, ScriptApp);
     expect(sentPayloads.map((p) => p.id)).toEqual(['a', 'c']);
     expect(sentPayloads[0].snippet).toBe('Votre rendez-vous est confirmé.\nAdresse : 3 rue des Lilas');
   });
+  it('ne transmet jamais un code de connexion, et au premier lancement ignore les vieux e-mails', () => {
+    const sent: any[] = [];
+    const UrlFetchApp = {
+      fetch: (url: string, o?: any) => (url.endsWith('/mail/rules') ? { getContentText: () => JSON.stringify({ active: true, rules: ['@doctolib.fr', 'banque'], bills: true, appts: true }) } : (sent.push(JSON.parse(o.payload)), { getContentText: () => '{}' })),
+    };
+    const props: Record<string, string> = {};
+    const PropertiesService = { getScriptProperties: () => ({ getProperty: (k: string) => props[k] ?? null, setProperty: (k: string, v: string) => (props[k] = v) }) };
+    const mails = [
+      { id: 'otp', from: 'Ma Banque <no-reply@banque.fr>', subject: 'Votre code de vérification', body: 'Code : 482913', age: 0 },
+      { id: 'old', from: 'Doctolib <no-reply@doctolib.fr>', subject: 'Confirmation de votre rendez-vous', body: 'confirmé', age: 5 },
+      { id: 'new', from: 'Doctolib <no-reply@doctolib.fr>', subject: 'Rappel de votre rendez-vous', body: 'demain', age: 0.2 },
+    ];
+    const GmailApp = { search: () => mails.map((m) => ({ getId: () => 't' + m.id, getMessages: () => [{ getId: () => m.id, isUnread: () => false, getDate: () => new Date(Date.now() - m.age * 3600e3), getFrom: () => m.from, getSubject: () => m.subject, getPlainBody: () => m.body }] })) };
+    const ScriptApp = { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() {} }) }) }) };
+    new Function('UrlFetchApp', 'PropertiesService', 'GmailApp', 'ScriptApp', `${gmailScript('https://x.workers.dev', 'k')}; installer();`)(UrlFetchApp, PropertiesService, GmailApp, ScriptApp);
+    expect(sent.map((p) => p.id)).toEqual(['new']);
+  });
 });
 
 import { detectAppointment, findEvent } from '../src/lib/appointments';
-import { guessCategory, parseAmount } from '../src/lib/payments';
+import { guessCategory, parseAmount, payId } from '../src/lib/payments';
 import { eveningDone, eveningOptions } from '../assistant/src/evening';
 describe('rendez-vous dans les e-mails', () => {
   const today = '2026-11-30';
@@ -320,6 +347,9 @@ describe('rendez-vous dans les e-mails', () => {
 });
 
 describe('Apple Pay', () => {
+  it('deux paiements identiques à quelques minutes d’écart restent deux dépenses', () => {
+    expect(payId('MONOPRIX', 23.4, 1000)).not.toBe(payId('MONOPRIX', 23.4, 1000 + 200_000));
+  });
   it('montants', () => {
     expect(parseAmount('12,50 €')).toBe(12.5);
     expect(parseAmount('€1,234.56')).toBe(1234.56);

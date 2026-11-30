@@ -65,7 +65,7 @@ async function json(r: Response) {
     body = { raw: text };
   }
   if (!r.ok) {
-    const msg = body?.error?.message || body?.error?.status || text.slice(0, 200);
+    const msg = [body?.error?.status, body?.error?.message].filter(Boolean).join(' ') || text.slice(0, 200);
     const err = new Error(`${r.status} ${msg}`) as Error & { status?: number };
     err.status = r.status;
     throw err;
@@ -104,6 +104,12 @@ export interface RemoteDoc {
   updateTime: string;
 }
 
+const PAGE = 300;
+
+/** Le document a changé entre la lecture et l'écriture (ou existe déjà) : on peut relire et réessayer. */
+export const conflict = (err: any) =>
+  err?.status === 409 || err?.status === 412 || (err?.status === 400 && /FAILED_PRECONDITION|ALREADY_EXISTS|precondition/i.test(String(err?.message)));
+
 export class Firestore {
   constructor(
     private e: FbEnv,
@@ -125,37 +131,27 @@ export class Firestore {
   }
 
   /**
-   * Documents modifiés depuis `cursor` (ms). Seuls la table et l'horodatage sont lus (pas les photos du journal) :
-   * le contenu des tables utiles est récupéré ensuite.
+   * Une page (300 max) de documents modifiés après `from` (ISO), triés par heure du serveur puis par nom.
+   * Seuls la table et l'horodatage sont lus (pas les photos du journal) : le contenu des tables utiles est récupéré ensuite.
+   * `after` : le dernier document de la page précédente, pour continuer là où on s'était arrêté.
    */
-  async changesSince(cursor: number): Promise<{ changed: { name: string; table: string }[]; cursor: number }> {
-    const changed: { name: string; table: string }[] = [];
-    let max = cursor;
-    const from = new Date(Math.max(0, cursor - 2 * 60 * 1000)).toISOString();
-    let after: { srv: string; name: string } | undefined;
-    for (let page = 0; page < 40; page++) {
-      const q: any = {
-        select: { fields: [{ fieldPath: 'table' }, { fieldPath: 'srv' }] },
-        from: [{ collectionId: 'records' }],
-        where: { fieldFilter: { field: { fieldPath: 'srv' }, op: 'GREATER_THAN', value: { timestampValue: from } } },
-        orderBy: [
-          { field: { fieldPath: 'srv' }, direction: 'ASCENDING' },
-          { field: { fieldPath: '__name__' }, direction: 'ASCENDING' },
-        ],
-        limit: 300,
-      };
-      if (after) q.startAt = { values: [{ timestampValue: after.srv }, { referenceValue: after.name }], before: false };
-      const res: any[] = await this.call(`${this.root}/users/${this.uid}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: q }) });
-      const docs = res.filter((x) => x.document).map((x) => x.document);
-      for (const d of docs) {
-        const srv = d.fields?.srv?.timestampValue as string | undefined;
-        changed.push({ name: d.name, table: d.fields?.table?.stringValue });
-        if (srv) max = Math.max(max, Date.parse(srv));
-        after = { srv: srv || from, name: d.name };
-      }
-      if (docs.length < 300) break;
-    }
-    return { changed, cursor: max };
+  async changesPage(from: string, after?: { srv: string; name: string }): Promise<{ docs: { name: string; table: string; srv: string }[]; more: boolean }> {
+    const q: any = {
+      select: { fields: [{ fieldPath: 'table' }, { fieldPath: 'srv' }] },
+      from: [{ collectionId: 'records' }],
+      where: { fieldFilter: { field: { fieldPath: 'srv' }, op: 'GREATER_THAN', value: { timestampValue: from } } },
+      orderBy: [
+        { field: { fieldPath: 'srv' }, direction: 'ASCENDING' },
+        { field: { fieldPath: '__name__' }, direction: 'ASCENDING' },
+      ],
+      limit: PAGE,
+    };
+    if (after) q.startAt = { values: [{ timestampValue: after.srv }, { referenceValue: after.name }], before: false };
+    const res: any[] = await this.call(`${this.root}/users/${this.uid}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: q }) });
+    const docs = res
+      .filter((x) => x.document)
+      .map((x) => ({ name: x.document.name as string, table: x.document.fields?.table?.stringValue as string, srv: (x.document.fields?.srv?.timestampValue as string) || from }));
+    return { docs, more: docs.length === PAGE };
   }
 
   async batchGet(names: string[]): Promise<RemoteDoc[]> {

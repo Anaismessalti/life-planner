@@ -2,7 +2,7 @@
 // Chaque minute : lecture des changements dans Firebase (la même synchro que l'app), puis envoi des rappels dus.
 import { DurableObject } from 'cloudflare:workers';
 import type { DayLog, Task } from '../../src/db/types';
-import { expandTasks, isClosed } from '../../src/lib/expand';
+import { expandTasks, isClosed, type TaskView } from '../../src/lib/expand';
 import { materializeRecord, patchRecord } from '../../src/lib/sync/stamp';
 import { mailExcluded, mailMatches, parseFrom } from '../../src/lib/mailRules';
 import { billTask, detectBill } from '../../src/lib/bills';
@@ -10,22 +10,25 @@ import { alreadyIn, apptTitle, detectAppointment, findEvent, type Appointment } 
 import { eur, guessCategory, parseAmount, payId } from '../../src/lib/payments';
 import { eveningDone, eveningOptions, MOOD_BUTTONS, type LogLite, type TrackerLite } from './evening';
 import { stampRecord } from '../../src/lib/sync/stamp';
-import { Firestore, lookupUser, refreshIdToken, type FbEnv, type RemoteDoc } from './firestore';
-import { actionPatch, actionReply, planMessages, prefsOf, proactiveMessages, recapText, weekPlan, windowOf, type Action, type AssistantPrefs, type Suggestion } from './plan';
-import { closeMessage, sendMessage, tg, webhookSecret, type Button, type TgEnv } from './telegram';
-import { frDay, frTime, isoAdd, localNow, toMin } from './time';
+import { conflict, Firestore, lookupUser, refreshIdToken, type FbEnv, type RemoteDoc } from './firestore';
+import { actionPatch, actionReply, planMessages, snoozeAt, snoozeReply, taskText, prefsOf, proactiveMessages, recapText, weekPlan, windowOf, type Action, type AssistantPrefs, type Suggestion } from './plan';
+import { closeMessage, permanent, sendMessage, tg, webhookSecret, type Button, type TgEnv } from './telegram';
+import { absMin, frDay, frTime, isoAdd, leDay, localNow, toMin } from './time';
 
 export interface Env extends FbEnv, TgEnv {
   ASSISTANT: DurableObjectNamespace<Assistant>;
   /** Origines autorisées à appeler l'API (l'app sur GitHub Pages), séparées par des virgules. */
   ALLOWED_ORIGINS?: string;
-  /** Facultatif : identifiant Firebase du seul compte autorisé. Sinon, le premier compte connecté devient le seul autorisé. */
+  /** E-mail du compte Life Planner (Firebase) autorisé, en secret. Sans lui (ou OWNER_UID), personne ne peut connecter l'assistant. */
+  OWNER_EMAIL?: string;
+  /** Variante : identifiant Firebase du seul compte autorisé. */
   OWNER_UID?: string;
 }
 
 const KEEP_TABLES = new Set(['tasks', 'settings', 'daylogs', 'trackers', 'budgetCategories']);
 /** Version du miroir : en l'augmentant, l'assistant relit une fois toutes les données (nouvelles tables suivies). */
 const MIRROR_VERSION = 2;
+const PULL_PAGES = 5;
 // Préfixes des boutons (callback_data) : d/h/t rappel de tâche, p suggestion, b/i proposition, x expéditeur,
 // j/k/m bilan du soir, c/z paiement. Chacun doit rester unique.
 const ACTIONS: Record<string, Action> = { d: 'done', h: 'hour', t: 'tomorrow' };
@@ -74,6 +77,13 @@ export class Assistant extends DurableObject<Env> {
         this.sql.exec(sql);
       } catch {}
     }
+    this.sql.exec(`
+      CREATE INDEX IF NOT EXISTS recs_live ON recs (tbl, live);
+      CREATE INDEX IF NOT EXISTS recs_end ON recs (tbl, end_date);
+      CREATE INDEX IF NOT EXISTS sent_open ON sent (open);
+      CREATE INDEX IF NOT EXISTS sent_at ON sent (at);
+      CREATE TABLE IF NOT EXISTS snooze (task_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+    `);
   }
 
   // ---------- petit stockage clé / valeur ----------
@@ -134,18 +144,45 @@ export class Assistant extends DurableObject<Env> {
     );
   }
 
-  /** Récupère les changements faits dans l'app (sur n'importe quel appareil) depuis la dernière fois. */
-  async pull() {
+  /**
+   * Récupère les changements faits dans l'app (sur n'importe quel appareil) depuis la dernière fois.
+   * Au plus PULL_PAGES pages par appel (limite de 50 sous-requêtes des Workers gratuits) : une grosse
+   * première synchro se fait en plusieurs minutes, et reprend là où elle s'était arrêtée.
+   */
+  private pulling: Promise<number> | null = null;
+  pull(): Promise<number> {
+    if (!this.pulling) this.pulling = this.pullPages().finally(() => (this.pulling = null));
+    return this.pulling;
+  }
+  private async pullPages() {
     const fs = this.fs();
     if (Number(this.get('mirror') || 1) < MIRROR_VERSION) {
       this.set('cursor', 0);
+      this.set('scan', null);
       this.set('mirror', MIRROR_VERSION);
     }
-    const { changed, cursor } = await fs.changesSince(Number(this.get('cursor') || 0));
-    const names = changed.filter((c) => KEEP_TABLES.has(c.table) && (c.table !== 'settings' || c.name.endsWith('/settings__telegram'))).map((c) => c.name);
-    if (names.length) for (const d of await fs.batchGet([...new Set(names)])) this.store(d);
-    this.set('cursor', cursor);
-    return names.length;
+    const cursor = Number(this.get('cursor') || 0);
+    // Une synchro en cours reprend où elle s'était arrêtée ; sinon on repart du curseur (avec 2 min de marge).
+    const scan: { from: string; after?: { srv: string; name: string }; max: number } = JSON.parse(this.get('scan') || 'null') || {
+      from: new Date(Math.max(0, cursor - 2 * 60 * 1000)).toISOString(),
+      max: cursor,
+    };
+    let count = 0;
+    for (let page = 0; page < PULL_PAGES; page++) {
+      const { docs, more } = await fs.changesPage(scan.from, scan.after);
+      const names = docs.filter((c) => KEEP_TABLES.has(c.table) && (c.table !== 'settings' || c.name.endsWith('/settings__telegram'))).map((c) => c.name);
+      if (names.length) for (const d of await fs.batchGet([...new Set(names)])) this.store(d);
+      count += names.length;
+      for (const d of docs) scan.max = Math.max(scan.max, Date.parse(d.srv) || 0);
+      if (docs.length) scan.after = { srv: docs[docs.length - 1].srv, name: docs[docs.length - 1].name };
+      if (!more) {
+        this.set('cursor', scan.max);
+        this.set('scan', null);
+        return count;
+      }
+      this.set('scan', JSON.stringify(scan));
+    }
+    return count;
   }
 
   prefs(): AssistantPrefs {
@@ -157,8 +194,13 @@ export class Assistant extends DurableObject<Env> {
     const { from, to } = windowOf(today);
     return this.sql
       .exec<{ json: string }>(
-        `SELECT json FROM recs WHERE tbl = 'tasks' AND (series = 1 OR (date BETWEEN ? AND ?) OR (occ BETWEEN ? AND ?) OR (end_date >= ? AND date <= ?)
-           OR (live = 1 AND (date IS NULL OR date < ? OR due BETWEEN ? AND ?)))`,
+        // Une sous-requête par index (plutôt qu'un grand OR qui parcourrait toutes les tâches chaque minute).
+        `SELECT json FROM recs WHERE tbl = 'tasks' AND id IN (
+           SELECT id FROM recs WHERE tbl = 'tasks' AND series = 1
+           UNION SELECT id FROM recs WHERE tbl = 'tasks' AND date BETWEEN ? AND ?
+           UNION SELECT id FROM recs WHERE tbl = 'tasks' AND occ BETWEEN ? AND ?
+           UNION SELECT id FROM recs WHERE tbl = 'tasks' AND end_date >= ? AND date <= ?
+           UNION SELECT id FROM recs WHERE tbl = 'tasks' AND live = 1 AND (date IS NULL OR date < ? OR due BETWEEN ? AND ?))`,
         from,
         to,
         from,
@@ -182,50 +224,89 @@ export class Assistant extends DurableObject<Env> {
   async tick(nowMs = Date.now()) {
     const chat = this.chat();
     if (!chat || !this.get('refresh')) return { skipped: 'non connecté' };
+    const errors: string[] = [];
+    // Firestore indisponible (quota, panne) : on continue avec la dernière copie, les rappels partent quand même.
+    await this.pull().catch((e) => errors.push(`synchro : ${e?.message || e}`));
     try {
-      await this.pull();
       const prefs = this.prefs();
       const { date: today } = localNow(nowMs, prefs.tz);
       const tasks = this.tasksAround(today);
       const isSent = (key: string) => this.sql.exec('SELECT 1 FROM sent WHERE key = ?', key).toArray().length > 0;
       const out = planMessages(tasks, this.log(today), prefs, nowMs, isSent);
+      const sentKeys: string[] = [];
       for (const m of out) {
+        // Tâche cochée via un bouton pendant ce passage : on ne l'envoie pas.
+        if (m.kind === 'task' && this.taskClosed(m.task.id)) continue;
         const n = this.sql
           .exec<{ n: number }>('INSERT INTO sent (key, at, task_id, date, open, text) VALUES (?, ?, ?, ?, ?, ?) RETURNING n', m.key, nowMs, m.kind === 'recap' ? null : m.task.id, m.date, m.kind === 'task' ? 1 : 0, m.text)
           .one().n;
-        try {
-          const msg = await sendMessage(this.env, chat, m.text, m.kind === 'task' ? BUTTONS(n) : undefined);
-          this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
-        } catch (err) {
-          // Pas envoyé : on réessaiera à la minute suivante.
-          this.sql.exec('DELETE FROM sent WHERE n = ?', n);
-          throw err;
-        }
+        if (await this.deliver(n, () => sendMessage(this.env, chat, m.text, m.kind === 'task' ? BUTTONS(n) : undefined), errors)) sentKeys.push(m.key);
       }
+      if (!prefs.paused) await this.sendSnoozed(chat, today, absMin(today, localNow(nowMs, prefs.tz).min), errors);
       for (const p of proactiveMessages(tasks, this.log(today), prefs, nowMs, isSent)) {
         const n = this.sql
           .exec<{ n: number }>('INSERT INTO sent (key, at, date, open, text, data) VALUES (?, ?, ?, 0, ?, ?) RETURNING n', p.key, nowMs, p.date, p.text, JSON.stringify(p.suggestions))
           .one().n;
-        try {
-          const msg = await sendMessage(this.env, chat, p.text, suggestionButtons(n, p.suggestions, today));
-          this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
-        } catch (err) {
-          this.sql.exec('DELETE FROM sent WHERE n = ?', n);
-          throw err;
-        }
+        await this.deliver(n, () => sendMessage(this.env, chat, p.text, suggestionButtons(n, p.suggestions, today)), errors);
       }
       const { min } = localNow(nowMs, prefs.tz);
       const e = toMin(prefs.eveningTime || '21:30');
       if (prefs.evening && !prefs.paused && min >= e && min <= e + 90 && !isSent(`evening:${today}`) && !eveningDone(this.logLite(today))) await this.sendEvening(chat, today, `evening:${today}`);
-      await this.closeFinished(chat);
-      this.sql.exec('DELETE FROM sent WHERE at < ?', nowMs - 40 * 864e5);
-      this.set('lastTick', nowMs);
-      this.set('lastError', null);
-      return { sent: out.map((m) => m.key) };
+      await this.closeFinished(chat).catch((e) => errors.push(`boutons : ${e?.message || e}`));
+      // Ménage une fois par jour seulement (évite de parcourir la table chaque minute).
+      if (this.get('purged') !== today) {
+        this.sql.exec('DELETE FROM sent WHERE at < ?', nowMs - 40 * 864e5);
+        this.set('purged', today);
+      }
+      return { sent: sentKeys };
     } catch (err: any) {
-      this.set('lastError', `${new Date(nowMs).toISOString()} ${err?.message || err}`);
+      errors.push(String(err?.message || err));
       throw err;
+    } finally {
+      this.set('lastTick', nowMs);
+      this.set('lastError', errors.length ? `${new Date(nowMs).toISOString()} ${errors.join(' · ')}` : null);
     }
+  }
+
+  /**
+   * Envoie un message déjà réservé dans `sent` (ligne n). Coupure réseau ou 429 : la ligne est retirée et on
+   * réessaie à la minute suivante. Message refusé par Telegram (4xx) : on garde la ligne pour ne pas boucler.
+   */
+  async deliver(n: number, send: () => Promise<{ message_id: number }>, errors: string[]) {
+    try {
+      const msg = await send();
+      this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
+      return true;
+    } catch (err: any) {
+      if (permanent(err)) this.sql.exec('UPDATE sent SET open = 0 WHERE n = ?', n);
+      else this.sql.exec('DELETE FROM sent WHERE n = ?', n);
+      errors.push(String(err?.message || err));
+      return false;
+    }
+  }
+
+  /** La tâche (ou l'occurrence d'une tâche récurrente) telle que l'app l'affiche, d'après la copie locale. */
+  taskView(id: string, today: string): TaskView | undefined {
+    const { from, to } = windowOf(today);
+    return expandTasks(this.tasksAround(today), from, to).find((x) => x.id === id);
+  }
+
+  /** Rappels repoussés d'une heure (« Dans 1 h » sur un rappel envoyé en avance). */
+  async sendSnoozed(chat: number, today: string, now: number, errors: string[]) {
+    for (const z of this.sql.exec<{ task_id: string; at: number }>('SELECT task_id, at FROM snooze WHERE at <= ?', now).toArray()) {
+      this.sql.exec('DELETE FROM snooze WHERE task_id = ?', z.task_id);
+      const t = this.taskView(z.task_id, today);
+      if (!t || isClosed(t) || now > z.at + 60) continue;
+      const n = this.sql
+        .exec<{ n: number }>('INSERT INTO sent (key, at, task_id, date, open, text) VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT (key) DO NOTHING RETURNING n', `snooze:${t.id}:${z.at}`, Date.now(), t.id, t.date, taskText(t, today))
+        .toArray()[0]?.n;
+      if (n) await this.deliver(n, () => sendMessage(this.env, chat, taskText(t, today), BUTTONS(n)), errors);
+    }
+  }
+
+  taskClosed(id: string) {
+    const r = this.sql.exec<{ live: number }>("SELECT live FROM recs WHERE tbl = 'tasks' AND id = ?", id).toArray()[0];
+    return !!r && !r.live;
   }
 
   /** Tâche cochée dans l'app après l'envoi du rappel : on retire les boutons, pour ne pas relancer. */
@@ -244,6 +325,17 @@ export class Assistant extends DurableObject<Env> {
 
   // ---------- boutons « Fait », « Dans 1 h », « Demain » ----------
   async applyAction(action: Action, taskId: string, nowMs = Date.now()): Promise<string> {
+    if (action === 'hour') {
+      // Rappel envoyé en avance : on le renvoie dans 1 h sans déplacer la tâche.
+      const prefs = this.prefs();
+      const today = localNow(nowMs, prefs.tz).date;
+      const t = this.taskView(taskId, today);
+      const at = t && !isClosed(t) ? snoozeAt(t, prefs, nowMs) : null;
+      if (at !== null) {
+        this.sql.exec('INSERT INTO snooze (task_id, at) VALUES (?, ?) ON CONFLICT (task_id) DO UPDATE SET at = excluded.at', taskId, at);
+        return snoozeReply(at, today);
+      }
+    }
     return this.changeTask(taskId, nowMs, (t, prefs, today) => {
       const patch = actionPatch(action, t, prefs, nowMs);
       return { patch, reply: actionReply(action, patch, today) };
@@ -267,7 +359,7 @@ export class Assistant extends DurableObject<Env> {
         try {
           await fs.put('tasks', rec, doc);
         } catch (err: any) {
-          if (err.status === 400 || err.status === 409 || err.status === 412) continue; // modifiée entre-temps : on relit
+          if (conflict(err)) continue; // modifiée entre-temps : on relit
           throw err;
         }
         this.store({ ...doc, record: rec });
@@ -283,7 +375,7 @@ export class Assistant extends DurableObject<Env> {
       try {
         await fs.put('tasks', rec, null);
       } catch (err: any) {
-        if (err.status === 400 || err.status === 409 || err.status === 412) continue;
+        if (conflict(err)) continue;
         throw err;
       }
       this.store({ name: fs.docName('tasks', rec.id), table: 'tasks', record: rec, updateTime: '' });
@@ -367,7 +459,12 @@ export class Assistant extends DurableObject<Env> {
         this.set('chat', msg.chat.id);
         this.set('chatName', msg.from?.username ? `@${msg.from.username}` : msg.from?.first_name || 'Telegram');
         this.set('linkcode', null);
-        await sendMessage(this.env, msg.chat.id, `C'est fait ${msg.from?.first_name || ''} ! 🌸 Je suis ton assistant Life Planner.\n\nChaque matin, je t'envoie le récap de ta journée, et je te rappelle tes rendez-vous et tes tâches. Tout se règle dans les Paramètres de l'app.\n\nCommandes : /aujourdhui pour ton récap, /semaine pour le plan des 7 prochains jours.`);
+        const first = msg.from?.first_name ? `, ${msg.from.first_name}` : '';
+        await sendMessage(
+          this.env,
+          msg.chat.id,
+          `C'est fait${first} ! 🌸 Je suis ton assistant Life Planner.\n\nJe t'écris le matin (ton récap), à midi (ce qu'il te reste), le soir (ton bilan) et le dimanche (ta semaine). Je te rappelle tes rendez-vous et tes tâches, et je te préviens des factures, devis, rendez-vous Doctolib et paiements Apple Pay. Tout se règle dans les Paramètres de l'app.\n\n/aujourdhui : ton récap\n/semaine : les 7 prochains jours\n/bilan : le bilan du soir`,
+        );
       } else if (msg.chat.id !== chat) {
         await sendMessage(this.env, msg.chat.id, "Ce lien a expiré. Ouvre Life Planner → Paramètres → Assistant Telegram, puis touche « Connecter Telegram ».");
       }
@@ -432,8 +529,8 @@ export class Assistant extends DurableObject<Env> {
       status: 'todo',
     };
     const what = bill.kind === 'devis' ? 'Devis' : bill.autoDebit ? 'Facture (prélèvement)' : 'Facture';
-    const due = bill.due ? ` · ${bill.kind === 'devis' ? 'valable jusqu’au' : bill.autoDebit ? 'prélevée le' : 'à régler avant le'} ${frDay(bill.due, today)}` : '';
-    const text = `🧾 ${what} de ${bill.vendor}${bill.amount ? ` · ${bill.amount}` : ''}${due}\n« ${m.subject || '(sans objet)'} »\n\nJe propose : ${proposal.title}, ${frDay(proposal.date, today)}.`;
+    const due = bill.due ? ` · ${bill.kind === 'devis' ? 'valable jusqu’à' : bill.autoDebit ? 'prélevée' : 'à régler avant'} ${leDay(bill.due, today)}` : '';
+    const text = `🧾 ${what} ${bill.vendor}${bill.amount ? ` · ${bill.amount}` : ''}${due}\n« ${m.subject || '(sans objet)'} »\nDe : ${parseFrom(m.from!).address}\n\nJe te propose d’ajouter « ${proposal.title} » ${leDay(proposal.date, today)}.`;
     const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, task_id, open, text, data) VALUES (?, ?, ?, 0, ?, ?) RETURNING n', key, Date.now(), parseFrom(m.from!).address, text, JSON.stringify({ task })).one().n;
     const buttons: any[][] = [[{ text: '➕ Ajouter au planner', callback_data: `b:${n}` }, { text: 'Ignorer', callback_data: `i:${n}` }]];
     if (link) buttons.push([{ text: 'Ouvrir dans Gmail', url: link }]);
@@ -471,7 +568,7 @@ export class Assistant extends DurableObject<Env> {
       .toArray()
       .map((r) => JSON.parse(r.json) as Task);
     const when = (d?: string, t?: string) => (d ? `${frDay(d, today)}${t ? ` à ${frTime(t)}` : ''}` : 'date inconnue');
-    const quote = `« ${m.subject || '(sans objet)'} »`;
+    const quote = `« ${m.subject || '(sans objet)'} »\nDe : ${parseFrom(m.from || '').address || 'expéditeur inconnu'}`;
     if (a.action === 'cancel') {
       const ev = findEvent(events, a);
       if (!ev) return this.propose(chat, key, `❌ Rendez-vous annulé : ${a.who}, ${when(a.date, a.time)}.\nIl n'est pas dans ton agenda, rien à faire.\n${quote}`, null, null, link);
@@ -492,7 +589,7 @@ export class Assistant extends DurableObject<Env> {
           chat,
           key,
           `🔁 Rendez-vous déplacé : ${a.who}\n${when(ev.date, ev.time)} → ${when(a.date, a.time)}${a.location ? `\n📍 ${a.location}` : ''}\n${quote}`,
-          { op: 'patch', taskId: ev.id, patch, reply: `🔁 « ${ev.title} » est déplacé ${when(a.date, a.time)}.` },
+          { op: 'patch', taskId: ev.id, patch, reply: `🔁 « ${ev.title} » : nouveau créneau ${when(a.date, a.time)}.` },
           '🔁 Déplacer dans l’agenda',
           link,
         );
@@ -536,7 +633,7 @@ export class Assistant extends DurableObject<Env> {
     const key = `mail:${m.id}`;
     if (this.sql.exec('SELECT 1 FROM sent WHERE key = ?', key).toArray().length) return { sent: false };
     const { name, address } = parseFrom(m.from);
-    const text = `✉️ E-mail important de ${name || address}${name ? ` (${address})` : ''}\n${m.subject || '(sans objet)'}${m.snippet ? `\n\n${m.snippet.slice(0, 200)}${m.snippet.length > 200 ? '…' : ''}` : ''}`;
+    const text = `✉️ E-mail important · ${name || address}${name ? ` (${address})` : ''}\n${m.subject || '(sans objet)'}${m.snippet ? `\n\n${m.snippet.slice(0, 200)}${m.snippet.length > 200 ? '…' : ''}` : ''}`;
     const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, task_id, open, text) VALUES (?, ?, ?, 0, ?) RETURNING n', key, Date.now(), address, text).one().n;
     const buttons: any[][] = [];
     if (m.link && /^https:\/\/mail\.google\.com\//.test(m.link)) buttons.push([{ text: 'Ouvrir dans Gmail', url: m.link }]);
@@ -578,6 +675,8 @@ export class Assistant extends DurableObject<Env> {
 
   /** « Plus jamais de cet expéditeur » : ajoute une exclusion aux règles, dans les réglages de l'app. */
   async muteSender(address: string): Promise<string> {
+    // L'adresse vient d'un en-tête « De » qu'un expéditeur peut maquiller : seule une adresse complète est acceptée.
+    if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(address)) return 'Adresse d’expéditeur illisible : ajoute l’exclusion dans les Paramètres.';
     const fs = this.fs();
     for (let attempt = 0; attempt < 3; attempt++) {
       const doc = await fs.get('settings', 'telegram');
@@ -589,7 +688,7 @@ export class Assistant extends DurableObject<Env> {
       try {
         await fs.put('settings', rec, doc);
       } catch (err: any) {
-        if (err.status === 400 || err.status === 409 || err.status === 412) continue;
+        if (conflict(err)) continue;
         throw err;
       }
       this.store({ ...doc, record: rec });
@@ -610,7 +709,7 @@ export class Assistant extends DurableObject<Env> {
       try {
         await fs.put(table, rec, doc);
       } catch (err: any) {
-        if (err.status === 400 || err.status === 409 || err.status === 412) continue;
+        if (conflict(err)) continue;
         throw err;
       }
       this.store({ name: fs.docName(table, id), table, record: rec, updateTime: '' });
@@ -656,7 +755,7 @@ export class Assistant extends DurableObject<Env> {
       .map((r) => JSON.parse(r.json) as LogLite);
     const options = eveningOptions(this.trackersLite(), recent);
     if (!options.length) return false;
-    const text = "🌙 Bilan de ta journée\nEs-tu sortie ? As-tu vu du monde ? Touche ce que tu as fait aujourd'hui, c'est noté directement dans ton journal.";
+    const text = "🌙 Bonsoir ! Es-tu sortie aujourd'hui ? As-tu vu du monde ?\nTouche ce que tu as fait, je le note dans ton journal.";
     const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, date, open, text, data) VALUES (?, ?, ?, 0, ?, ?) RETURNING n', key, Date.now(), today, text, JSON.stringify({ date: today, options })).one().n;
     try {
       const msg = await sendMessage(this.env, chat, text, this.eveningKeyboard(n, options, this.logLite(today)?.items || []));
@@ -695,7 +794,12 @@ export class Assistant extends DurableObject<Env> {
     const today = localNow(now, prefs.tz).date;
     const cats = this.categories();
     const cat = guessCategory(merchant, cats);
-    const id = payId(merchant, amount, now);
+    // Le Raccourci peut renvoyer le même paiement (réseau coupé, nouvel essai) : même marchand et même montant
+    // dans les 3 minutes = même dépense. Au-delà, c'est un nouveau paiement.
+    const recent: { k: string; at: number; id: string }[] = JSON.parse(this.get('lastpays') || '[]').filter((p: any) => now - p.at < 3 * 60 * 1000);
+    const k = `${merchant.toLowerCase()}|${amount}`;
+    const id = recent.find((p) => p.k === k)?.id || payId(merchant, amount, now);
+    this.set('lastpays', JSON.stringify([...recent.filter((p) => p.k !== k), { k, at: now, id }].slice(-20)));
     const rec = await this.editRecord('expenses', id, (cur, t) => {
       if (cur) return null;
       const base = { id, amount, date: today, budgetCategoryId: cat, note: `${merchant} · Apple Pay`, createdAt: t, updatedAt: t };
@@ -774,8 +878,11 @@ export class Assistant extends DurableObject<Env> {
     const u = await lookupUser(this.env, idToken).catch(() => {
       throw new HttpError(401, 'Connexion expirée : reconnecte-toi à la synchronisation');
     });
-    const owner = this.env.OWNER_UID || this.get('uid');
-    if (owner && owner !== u.uid) throw new HttpError(403, 'Cet assistant est déjà associé à un autre compte Life Planner.');
+    // Fermé par défaut : seul le compte désigné à l'installation (secret OWNER_EMAIL) peut connecter l'assistant.
+    const email = (this.env.OWNER_EMAIL || '').trim().toLowerCase();
+    if (this.env.OWNER_UID ? this.env.OWNER_UID !== u.uid : email ? (u.email || '').toLowerCase() !== email : true)
+      throw new HttpError(403, this.env.OWNER_UID || email ? 'Ce compte Life Planner n’est pas celui autorisé pour cet assistant.' : 'Assistant pas encore configuré : ajoute le secret OWNER_EMAIL (ton e-mail de synchronisation) puis relance le déploiement.');
+    if (this.get('uid') && this.get('uid') !== u.uid && this.get('refresh')) throw new HttpError(403, 'Cet assistant est déjà associé à un autre compte Life Planner.');
     return u;
   }
 
@@ -814,14 +921,21 @@ export class Assistant extends DurableObject<Env> {
       await this.pull().catch(() => {});
       const prefs = this.prefs();
       const today = localNow(Date.now(), prefs.tz).date;
-      await sendMessage(this.env, chat, `👋 Message test du Life Planner : tout fonctionne !\n\nVoici à quoi ressemblera ton récap de ${prefs.recapTime.replace(':', ' h ')} :\n${recapText(this.tasksAround(today), this.log(today), today)}${prefs.paused ? '\n\n⏸ Les messages sont suspendus en ce moment.' : ''}`);
+      await sendMessage(this.env, chat, `👋 Message test du Life Planner : tout fonctionne !\n\nVoici à quoi ressemblera ton récap de ${frTime(prefs.recapTime)} :\n${recapText(this.tasksAround(today), this.log(today), today)}${prefs.paused ? '\n\n⏸ Les messages sont suspendus en ce moment.' : ''}`);
       return { ok: true };
     }
-    if (path === 'mailkey') return { key: this.mailKey(true) };
-    if (path === 'paykey') return { key: this.payKey(true) };
+    if (path === 'mailkey' || path === 'paykey') {
+      const k = path === 'mailkey' ? 'mailkey' : 'paykey';
+      if (body.rotate) this.set(k, null);
+      return { key: path === 'mailkey' ? this.mailKey(true) : this.payKey(true) };
+    }
     if (path === 'unlink') {
-      for (const k of ['chat', 'chatName', 'refresh', 'idtoken', 'idexp', 'linkcode']) this.set(k, null);
-      this.sql.exec('DELETE FROM sent');
+      for (const k of ['chat', 'chatName', 'refresh', 'idtoken', 'idexp', 'linkcode', 'mailkey', 'paykey']) this.set(k, null);
+      // On garde la trace des messages déjà envoyés (sans leur texte) pour ne pas tout renvoyer en cas de reconnexion,
+      // et on efface la copie des données du planner.
+      this.sql.exec('UPDATE sent SET text = NULL, data = NULL, open = 0');
+      this.sql.exec('DELETE FROM recs');
+      for (const k of ['cursor', 'scan', 'mirror']) this.set(k, null);
       return { ok: true };
     }
     throw new HttpError(404, 'Inconnu');
@@ -836,7 +950,7 @@ export class Assistant extends DurableObject<Env> {
       }
       if (url.pathname === '/mail/rules' || url.pathname === '/mail') {
         const k = this.mailKey();
-        if (!k || req.headers.get('x-mail-key') !== k) return Response.json({ error: 'Clé invalide' }, { status: 403 });
+        if (!k || !safeEqual(req.headers.get('x-mail-key') || '', k)) return Response.json({ error: 'Clé invalide' }, { status: 403 });
         if (url.pathname === '/mail/rules') {
           await this.pull().catch(() => {});
           return Response.json(this.mailRules());
@@ -845,7 +959,7 @@ export class Assistant extends DurableObject<Env> {
       }
       if (url.pathname === '/pay') {
         const k = this.payKey();
-        if (!k || req.headers.get('x-pay-key') !== k) return Response.json({ error: 'Clé invalide' }, { status: 403 });
+        if (!k || !safeEqual(req.headers.get('x-pay-key') || '', k)) return Response.json({ error: 'Clé invalide' }, { status: 403 });
         return Response.json(await this.onPay(await req.json().catch(() => ({}))));
       }
       if (url.pathname === '/tick') return Response.json(await this.tick(Number(url.searchParams.get('now')) || undefined));
@@ -858,6 +972,14 @@ export class Assistant extends DurableObject<Env> {
       return Response.json({ error: err?.message || String(err) }, { status: err instanceof HttpError ? err.status : 500 });
     }
   }
+}
+
+/** Comparaison de secrets en temps constant. */
+function safeEqual(a: string, b: string) {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  if (x.length !== y.length) return false;
+  return crypto.subtle.timingSafeEqual(x, y);
 }
 
 function cors(req: Request, env: Env): Record<string, string> {
@@ -873,7 +995,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/telegram' && req.method === 'POST') {
-      if (req.headers.get('x-telegram-bot-api-secret-token') !== (await webhookSecret(env.TELEGRAM_BOT_TOKEN))) return new Response('forbidden', { status: 403 });
+      if (!safeEqual(req.headers.get('x-telegram-bot-api-secret-token') || '', await webhookSecret(env.TELEGRAM_BOT_TOKEN))) return new Response('forbidden', { status: 403 });
       // Toujours répondre 200 à Telegram (sinon il renvoie la même mise à jour en boucle).
       const r = await stub(env).fetch('https://do/telegram', { method: 'POST', body: await req.text() });
       return new Response(r.ok ? 'ok' : 'ignored');
@@ -882,15 +1004,22 @@ export default {
       const h = cors(req, env);
       if (req.method === 'OPTIONS') return new Response(null, { status: h['access-control-allow-origin'] ? 204 : 403, headers: h });
       if (req.method !== 'POST' || !h['access-control-allow-origin']) return Response.json({ error: 'Origine non autorisée' }, { status: 403, headers: h });
-      const r = await stub(env).fetch(`https://do${url.pathname}?origin=${encodeURIComponent(url.origin)}`, { method: 'POST', body: await req.text() });
+      const text = await req.text();
+      // Rejet avant le Durable Object : pas de jeton, pas de travail (protège le quota gratuit).
+      if (text.length > 20_000 || !/"idToken"\s*:\s*"[\w.-]{100,}"/.test(text)) return Response.json({ error: 'Connecte-toi d’abord à la synchronisation' }, { status: 401, headers: h });
+      const r = await stub(env).fetch(`https://do${url.pathname}?origin=${encodeURIComponent(url.origin)}`, { method: 'POST', body: text });
       return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json', ...h } });
     }
-    if (url.pathname === '/pay' && req.method === 'POST') {
-      // Appelé par le Raccourci iPhone à chaque paiement Apple Pay, protégé par sa clé.
-      return stub(env).fetch('https://do/pay', { method: 'POST', headers: { 'x-pay-key': req.headers.get('x-pay-key') || '' }, body: await req.text() });
+    const payPath = /^\/pay(?:\/([0-9a-f]{48}))?$/.exec(url.pathname);
+    if (payPath && req.method === 'POST') {
+      // Appelé par le Raccourci iPhone à chaque paiement Apple Pay, protégé par sa clé (dans l'adresse ou en en-tête).
+      const key = payPath[1] || req.headers.get('x-pay-key') || '';
+      if (!/^[0-9a-f]{48}$/.test(key)) return Response.json({ error: 'Clé invalide' }, { status: 403 });
+      return stub(env).fetch('https://do/pay', { method: 'POST', headers: { 'x-pay-key': key }, body: (await req.text()).slice(0, 5000) });
     }
     if (url.pathname === '/mail' || url.pathname === '/mail/rules') {
       // Appelé par le script Gmail (serveurs Google), protégé par la clé propre à l'assistant.
+      if (!/^[0-9a-f]{48}$/.test(req.headers.get('x-mail-key') || '')) return Response.json({ error: 'Clé invalide' }, { status: 403 });
       return stub(env).fetch(`https://do${url.pathname}`, { method: req.method, headers: { 'x-mail-key': req.headers.get('x-mail-key') || '' }, body: req.method === 'POST' ? await req.text() : undefined });
     }
     if (url.pathname === '/') return new Response('Assistant Life Planner : en ligne ✓', { headers: { 'content-type': 'text/plain; charset=utf-8' } });

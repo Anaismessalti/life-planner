@@ -3,7 +3,8 @@
 // Pré-requis : `npx vite preview` (4173), émulateurs Firebase (9099/8080), et dans assistant/ :
 //   npx wrangler dev --test-scheduled --var FIREBASE_EMULATOR_HOST:127.0.0.1 --var FIREBASE_API_KEY:demo-key \
 //     --var FIREBASE_PROJECT_ID:demo-lifeplanner --var TELEGRAM_API:http://127.0.0.1:9300 \
-//     --var ALLOWED_ORIGINS:http://localhost:4173 --var TELEGRAM_BOT_TOKEN:123456:FAKE-TOKEN
+//     --var ALLOWED_ORIGINS:http://localhost:4173 --var TELEGRAM_BOT_TOKEN:123456:FAKE-TOKEN --var OWNER_EMAIL:anais@test.fr
+//   (émulateurs vidés avant chaque passage : le compte anais@test.fr est recréé)
 // Le cron de Cloudflare (chaque minute) est simulé en appelant /__scheduled toutes les 60 s.
 import { chromium, devices } from 'playwright';
 import http from 'node:http';
@@ -54,6 +55,10 @@ const telegramUpdate = (u) => fetch(`${WORKER}/telegram`, { method: 'POST', head
 const cron = () => fetch(`${WORKER}/__scheduled?cron=*+*+*+*+*`).then((r) => r.text());
 let cronTimer = setInterval(cron, 60_000);
 
+// Émulateurs vidés : on repart d'un compte neuf.
+await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-lifeplanner/accounts', { method: 'DELETE' });
+await fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-lifeplanner/databases/(default)/documents', { method: 'DELETE' });
+
 // ---- L'iPhone (profil persistant : on ferme l'app puis on la rouvre avec ses données) ----
 const profile = mkdtempSync(join(tmpdir(), 'lp-iphone-'));
 const { userAgent, viewport, deviceScaleFactor, isMobile, hasTouch } = devices['iPhone 13'];
@@ -68,10 +73,23 @@ await page.goto(BASE + '#/settings');
 await page.waitForSelector('text=Synchronisation entre appareils');
 await page.locator('textarea[placeholder*="firebaseConfig"]').fill(CFG);
 await page.click('text=Enregistrer la configuration');
-await page.fill('input[type=email]', `anais${Date.now()}@test.fr`);
+await page.fill('input[type=email]', 'anais@test.fr');
 await page.fill('input[type=password]', 'motdepasse123');
 await page.click('text=Créer mon compte (1re fois)');
 await page.waitForSelector('text=À jour', { timeout: 20000 });
+
+// Un autre compte Life Planner ne peut pas piloter l'assistant (seule anais@test.fr est autorisée)
+{
+  const other = await (
+    await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'intrus@test.fr', password: 'motdepasse123', returnSecureToken: true }),
+    })
+  ).json();
+  const r = await fetch(`${WORKER}/api/link`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken: other.idToken, refreshToken: other.refreshToken }) });
+  ok('Un autre compte est refusé par l’assistant', r.status === 403, String(r.status));
+}
 
 // Connecter Telegram
 await page.getByTestId('tg-url').fill(WORKER);
@@ -86,7 +104,7 @@ await telegramUpdate({ update_id: 2, message: { message_id: 2, chat: { id: 999, 
 ok('Un autre compte Telegram ne reçoit aucune donnée', !calls.some((c) => c.method === 'sendMessage' && c.data.chat_id === 999 && !/expiré/.test(c.data.text)));
 // Anaïs touche « Démarrer » dans Telegram
 await telegramUpdate({ update_id: 3, message: { message_id: 3, chat: { id: CHAT, type: 'private' }, from: { first_name: 'Anaïs', username: 'anais' }, text: `/start ${link.split('=')[1]}` } });
-await page.getByTestId('tg-linked').waitFor({ timeout: 15000 });
+await page.getByTestId('tg-linked').waitFor({ timeout: 30000 });
 ok('L’app affiche Telegram connecté', (await page.getByTestId('tg-linked').innerText()).includes('@anais'));
 await page.getByTestId('tg-test').click();
 await page.waitForTimeout(1500);
@@ -178,7 +196,8 @@ ok('Ancien bouton « Dans 1 h » sur une tâche cochée : rien n’est relancé'
 
 // E-mails importants : règles dans l'app, vrai script Gmail exécuté avec une fausse boîte de réception
 await page.goto(BASE + '#/settings');
-await page.getByTestId('tg-linked').waitFor({ timeout: 15000 });
+await page.getByTestId('tg-linked').waitFor({ timeout: 30000 });
+await page.locator('summary', { hasText: 'Gmail : e-mails importants' }).click();
 await page.getByRole('switch', { name: 'E-mails : importants, factures, rendez-vous' }).click();
 await page.getByTestId('tg-mail-rules').fill('@mutuelle.fr\nimpôts');
 await page.getByTestId('tg-mail-rules').blur();
@@ -195,7 +214,7 @@ const inbox = JSON.parse(fs.readFileSync(dir + '/inbox.json', 'utf8'));
 const props = fs.existsSync(dir + '/props.json') ? JSON.parse(fs.readFileSync(dir + '/props.json', 'utf8')) : {};
 const UrlFetchApp = { fetch(url, o = {}) { const a = ['-s', '-X', (o.method || 'get').toUpperCase(), url]; for (const [k, v] of Object.entries(o.headers || {})) a.push('-H', k + ': ' + v); if (o.payload) a.push('-H', 'content-type: application/json', '--data-binary', o.payload); const out = execFileSync('curl', a).toString(); return { getContentText: () => out }; } };
 const PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; fs.writeFileSync(dir + '/props.json', JSON.stringify(props)); } }) };
-const GmailApp = { search: () => inbox.map((m) => ({ getId: () => 't-' + m.id, getMessages: () => [{ getId: () => m.id, isUnread: () => true, getFrom: () => m.from, getSubject: () => m.subject, getPlainBody: () => m.body }] })) };
+const GmailApp = { search: () => inbox.map((m) => ({ getId: () => 't-' + m.id, getMessages: () => [{ getId: () => m.id, isUnread: () => true, getDate: () => new Date(), getFrom: () => m.from, getSubject: () => m.subject, getPlainBody: () => m.body }] })) };
 const ScriptApp = { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() {} }) }) }) };
 new Function('UrlFetchApp', 'PropertiesService', 'GmailApp', 'ScriptApp', fs.readFileSync(dir + '/script.js', 'utf8') + '; installer();')(UrlFetchApp, PropertiesService, GmailApp, ScriptApp);
 `);
@@ -237,7 +256,7 @@ ok('Plus d’alerte pour cet expéditeur', !calls.slice(n0).some((c) => c.method
 n0 = calls.length;
 await gas([{ id: 'm5', from: 'EDF <factures@edf.fr>', subject: 'Votre facture de novembre', body: 'Bonjour, montant total TTC : 84,20 €. À payer avant le 15/12/2026.' }]);
 const bill = calls.slice(n0).find((c) => c.method === 'sendMessage' && c.data.text.startsWith('🧾'));
-ok('Facture repérée avec montant et échéance', !!bill && bill.data.text.includes('Facture de EDF · 84,20 €') && bill.data.text.includes('15 décembre'), bill?.data.text.split('\n')[0]);
+ok('Facture repérée avec montant et échéance', !!bill && bill.data.text.includes('Facture EDF · 84,20 €') && bill.data.text.includes('15 décembre'), bill?.data.text.split('\n')[0]);
 n0 = calls.length;
 await telegramUpdate({ update_id: 30, callback_query: { id: 'cb4', from: { id: CHAT }, data: bill.data.reply_markup.inline_keyboard[0][0].callback_data, message: { message_id: bill.result.message_id, chat: { id: CHAT } } } });
 const a4 = calls.slice(n0).find((c) => c.method === 'answerCallbackQuery');
@@ -355,16 +374,17 @@ ok('Journal du jour rempli dans le planner (activité + humeur)', log?.items?.le
 
 // Apple Pay : le Raccourci envoie un paiement → dépense dans le budget, catégorie modifiable
 await page.goto(BASE + '#/settings');
+await page.locator('summary', { hasText: 'Paiements Apple Pay' }).click();
 await page.getByTestId('tg-pay-setup').click();
-const payKey = await page.getByTestId('tg-pay-key').innerText();
-const payUrl = await page.getByTestId('tg-pay-url').innerText();
-ok('Adresse et clé du Raccourci affichées', payUrl === `${WORKER}/pay` && /^[0-9a-f]{48}$/.test(payKey));
-const bad = await fetch(payUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pay-key': 'mauvaise' }, body: JSON.stringify({ amount: '5 €', merchant: 'X' }) });
+const payKey = (await page.getByTestId('tg-pay-key').textContent()).trim();
+const payUrl = (await page.getByTestId('tg-pay-url').innerText()).trim();
+ok('Adresse unique du Raccourci affichée (clé incluse)', /^[0-9a-f]{48}$/.test(payKey) && payUrl === `${WORKER}/pay/${payKey}`, payUrl);
+const bad = await fetch(`${WORKER}/pay/${'0'.repeat(48)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: '5 €', merchant: 'X' }) });
 ok('Mauvaise clé refusée', bad.status === 403);
 n0 = calls.length;
-const payRes = await (await fetch(payUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pay-key': payKey }, body: JSON.stringify({ amount: '23,40 €', merchant: 'MONOPRIX PARIS 11' }) })).json();
+const payRes = await (await fetch(payUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: '23,40 €', merchant: 'MONOPRIX PARIS 11' }) })).json();
 ok('Paiement reçu (comme le Raccourci)', payRes.ok && payRes.category === 'Courses', JSON.stringify(payRes));
-await fetch(payUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pay-key': payKey }, body: JSON.stringify({ amount: '23,40 €', merchant: 'MONOPRIX PARIS 11' }) });
+await fetch(payUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: '23,40 €', merchant: 'MONOPRIX PARIS 11' }) });
 const payMsg = calls.slice(n0).filter((c) => c.method === 'sendMessage' && c.data.text.startsWith('💳'));
 ok('Un seul message Telegram, même si le Raccourci envoie deux fois', payMsg.length === 1, payMsg[0]?.data.text.split('\n')[0]);
 const exp = await syncUntil(async () => (await readStore('expenses', `x.amount === 23.4 && !x.deleted`))[0]);
@@ -375,7 +395,7 @@ ok('Nouvelle catégorie dans le planner', !!exp2);
 
 // Suspendre
 await page.goto(BASE + '#/settings');
-await page.getByTestId('tg-linked').waitFor({ timeout: 15000 });
+await page.getByTestId('tg-linked').waitFor({ timeout: 30000 });
 await page.getByRole('switch', { name: 'Suspendre les messages' }).click();
 await page.waitForTimeout(3500);
 let paused = false;

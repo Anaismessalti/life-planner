@@ -43,7 +43,7 @@ export function recapText(tasks: Task[], log: DayLog | undefined, today: string)
   const prios = ess.length ? ess : open.filter((t) => t.priority === 'must');
   const lines: string[] = [];
   const ev = events.map((t) => (t.time ? `${t.title} à ${frTime(t.time)}` : t.title));
-  lines.push(ev.length ? `Aujourd'hui, tu as ${list(ev)}.` : "Aujourd'hui, aucun rendez-vous.");
+  lines.push(ev.length ? `☀️ Bonjour ! Aujourd'hui, tu as ${list(ev)}.` : "☀️ Bonjour ! Aujourd'hui, aucun rendez-vous.");
   if (stays.length) lines.push(`Toujours en cours : ${list(stays.map((t) => t.title))}.`);
   if (prios.length) lines.push(prios.length === 1 ? `Ta priorité : ${prios[0].title}.` : `Tes priorités : ${list(prios.slice(0, 3).map((t) => t.title))}.`);
   lines.push(...dueLines(tasks, today));
@@ -95,7 +95,8 @@ export type Action = 'done' | 'hour' | 'tomorrow';
 export function actionPatch(action: Action, t: Task, prefs: AssistantPrefs, nowMs: number): Partial<Task> {
   const { date: today, min } = localNow(nowMs, prefs.tz);
   if (action === 'done') return { status: 'done', doneAt: nowMs };
-  if (action === 'tomorrow') return { date: isoAdd(today, 1) };
+  // Demain : le jour qui suit la tâche (une tâche de demain rappelée la veille passe à après-demain).
+  if (action === 'tomorrow') return { date: isoAdd(t.date && t.date > today ? t.date : today, 1) };
   // Dans 1 h : la tâche passe dans une heure, avec un rappel à l'heure.
   const at = absMin(today, min) + 60;
   const patch: Partial<Task> = { date: fromDayNum(Math.floor(at / 1440)), time: toHHmm(at % 1440) };
@@ -104,9 +105,22 @@ export function actionPatch(action: Action, t: Task, prefs: AssistantPrefs, nowM
   return patch;
 }
 
+/**
+ * « Dans 1 h » sur un rappel envoyé en avance (la veille, 1 h avant…) : la tâche commence dans plus d'une heure,
+ * on ne la déplace pas, on renvoie seulement le rappel dans une heure. Renvoie l'heure du nouveau rappel (minute absolue).
+ */
+export function snoozeAt(t: Task, prefs: AssistantPrefs, nowMs: number): number | null {
+  if (!t.date || !t.time) return null;
+  const { date: today, min } = localNow(nowMs, prefs.tz);
+  const at = absMin(today, min) + 60;
+  return absMin(t.date, toMin(t.time)) > at ? at : null;
+}
+export const snoozeReply = (at: number, today: string) =>
+  `⏳ Je te le rappelle à ${frTime(toHHmm(at % 1440))}${fromDayNum(Math.floor(at / 1440)) !== today ? ' (demain)' : ''}, sans changer la tâche.`;
+
 export function actionReply(action: Action, patch: Partial<Task>, today: string) {
-  if (action === 'done') return '✅ Fait, cochée dans ton planner.';
-  if (action === 'tomorrow') return '📆 Reportée à demain.';
+  if (action === 'done') return '✅ C’est fait, tâche cochée dans ton planner.';
+  if (action === 'tomorrow') return patch.date === isoAdd(today, 1) ? '📆 Reportée à demain.' : `📆 Reportée au ${frDate(patch.date!)}.`;
   return `⏳ Je te le rappelle à ${frTime(patch.time!)}${patch.date !== today ? ' (demain)' : ''}.`;
 }
 

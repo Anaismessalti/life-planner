@@ -61,23 +61,31 @@ function verifierMails() {
   if (!regles.active && !regles.bills && !regles.appts) return;
   const factureOuDevis = new RegExp(${JSON.stringify(BILL_SOURCE)}, 'i');
   const rendezVous = new RegExp(${JSON.stringify(APPT_SOURCE)}, 'i');
+  // Codes de connexion, mots de passe : jamais envoyés.
+  const secret = /(code (de |d')?(v[ée]rification|confirmation|s[ée]curit[ée]|connexion|validation)|mot de passe|password|verification code|security code|one[- ]time|\bOTP\b|2FA|double authentification|r[ée]initialis)/i;
   const props = PropertiesService.getScriptProperties();
+  const premiere = props.getProperty('vus') === null;
   const vus = JSON.parse(props.getProperty('vus') || '[]');
-  for (const fil of GmailApp.search('in:inbox is:unread newer_than:2d', 0, 40)) {
+  // Pas seulement les non lus : une facture ouverte sur l'iPhone doit quand même finir dans le planner.
+  for (const fil of GmailApp.search('in:inbox newer_than:1d', 0, 40)) {
     for (const m of fil.getMessages()) {
       const id = m.getId();
-      if (!m.isUnread() || vus.indexOf(id) >= 0) continue;
+      if (vus.indexOf(id) >= 0) continue;
       vus.push(id);
-      const texte = m.getPlainBody().replace(/[ \t\r]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1500);
-      const imp = regles.active && important(regles.rules, m.getFrom(), m.getSubject());
+      // Premier lancement : on ne ressort pas tous les e-mails de la journée, seulement ceux de la dernière heure.
+      if (premiere && Date.now() - m.getDate().getTime() > 3600 * 1000) continue;
+      const texte = m.getPlainBody().replace(/[ \t\r]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1000);
+      if (secret.test(m.getSubject() + ' ' + texte.slice(0, 300))) continue;
+      const imp = regles.active && m.isUnread() && important(regles.rules, m.getFrom(), m.getSubject());
       const doc = regles.bills && factureOuDevis.test(m.getSubject() + ' ' + texte);
       const rdv = regles.appts && (rendezVous.test(m.getFrom() + ' ' + m.getSubject() + ' ' + texte) || important(regles.apptRules || [], m.getFrom(), m.getSubject()));
       if (!imp && !doc && !rdv) continue;
+      // Un e-mail simplement important n'envoie que son début ; facture et rendez-vous ont besoin du texte (montant, date).
       UrlFetchApp.fetch(ASSISTANT + '/mail', {
         method: 'post',
         contentType: 'application/json',
         headers: { 'x-mail-key': CLE },
-        payload: JSON.stringify({ id: id, from: m.getFrom(), subject: m.getSubject(), snippet: texte, link: 'https://mail.google.com/mail/u/0/#inbox/' + fil.getId() }),
+        payload: JSON.stringify({ id: id, from: m.getFrom(), subject: m.getSubject(), snippet: doc || rdv ? texte : texte.slice(0, 200), link: 'https://mail.google.com/mail/u/0/#inbox/' + fil.getId() }),
         muteHttpExceptions: true,
       });
     }

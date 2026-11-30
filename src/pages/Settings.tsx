@@ -535,6 +535,19 @@ function SyncCard() {
 }
 
 /** Assistant Telegram : récap du matin, rappels et boutons « Fait », même quand l'app est fermée. */
+/** Partie repliable d'une carte. */
+function Fold({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+  return (
+    <details className="group border-t border-line/70 pt-2" open={open}>
+      <summary className="label flex cursor-pointer list-none items-center justify-between py-1">
+        {title}
+        <span className="text-soft transition-transform group-open:rotate-90">›</span>
+      </summary>
+      <div className="space-y-1 pt-1">{children}</div>
+    </details>
+  );
+}
+
 function TelegramCard() {
   const raw = useSetting<unknown>('telegram', null);
   const p = assistantPrefsOf(raw);
@@ -572,7 +585,7 @@ function TelegramCard() {
   // En attendant que tu touches « Démarrer » dans Telegram.
   useEffect(() => {
     if (!link) return;
-    const iv = setInterval(refresh, 3000);
+    const iv = setInterval(refresh, 10_000);
     const stop = setTimeout(() => clearInterval(iv), 15 * 60 * 1000);
     return () => {
       clearInterval(iv);
@@ -605,8 +618,8 @@ function TelegramCard() {
   return (
     <Card icon={<Send size={18} />} title="Assistant Telegram">
       <p className="text-sm text-soft">
-        Ton assistant t'écrit sur Telegram à partir de ce que tu as déjà saisi ici : le récap du matin, un rappel avant tes rendez-vous, et pour les tâches avec un rappel les boutons « Fait », « Dans 1 h »
-        et « Demain ». Même quand l'app est fermée.
+        Ton assistant t'écrit sur Telegram à partir de ce que tu saisis ici, même quand l'app est fermée : récap du matin, rappels de rendez-vous et de tâches (avec « Fait », « Dans 1 h », « Demain »),
+        plan de la semaine, bilan du soir. En option : tes e-mails (factures, rendez-vous) et tes paiements Apple Pay.
       </p>
       {!cfg || !signedIn ? (
         <p className="rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
@@ -634,8 +647,8 @@ function TelegramCard() {
           <div className="flex items-center gap-2 text-sm" data-testid="tg-linked">
             <span className={`h-2.5 w-2.5 rounded-full ${p.paused ? 'bg-amber-400' : 'bg-[#8E6BB0]'}`} />
             <span className="flex-1">
-              Connecté à {status?.chatName || 'Telegram'}
-              {status?.bot ? ` · @${status.bot}` : ''}
+              {p.paused ? 'En pause' : 'Connectée'} à {status?.bot ? `@${status.bot}` : 'Telegram'}
+              {status?.chatName ? ` · ${status.chatName}` : ''}
             </span>
           </div>
           <button
@@ -651,8 +664,7 @@ function TelegramCard() {
           >
             Envoyer un message test
           </button>
-          <div className="space-y-1 border-t border-line/70 pt-2">
-            <Toggle checked={p.paused} onChange={(v) => save({ paused: v })} label="Suspendre les messages" />
+          <Fold title="Messages" open>
             <Toggle checked={p.recap} onChange={(v) => save({ recap: v })} label="Récap du matin" />
             {p.recap && (
               <Field label="Heure du récap">
@@ -677,7 +689,10 @@ function TelegramCard() {
                 <input type="time" className="input py-2" value={p.eveningTime} onChange={(e) => save({ eveningTime: e.target.value || '21:30' })} data-testid="tg-evening-time" />
               </Field>
             )}
-            <Field label="Rappel des rendez-vous" hint="Un rendez-vous peut avoir son propre délai (champ « Rappel »). Un rendez-vous décalé ou annulé est pris en compte.">
+            <Field
+              label="Rappel des rendez-vous"
+              hint="Un rendez-vous peut avoir son propre délai (champ « Rappel »), décalé ou annulé, il est pris en compte. Tâches : rappel si elle a une heure et un « Rappel » (ou si elle est « à faire absolument ») ; une tâche déjà cochée n'est pas relancée."
+            >
               <select className="input py-2 text-sm" value={p.eventsBefore} onChange={(e) => save({ eventsBefore: Number(e.target.value) })}>
                 <option value={0}>À l'heure</option>
                 <option value={10}>10 min avant</option>
@@ -687,13 +702,17 @@ function TelegramCard() {
                 <option value={1440}>La veille</option>
               </select>
             </Field>
-          </div>
-          <MailAlerts p={p} save={save} />
-          <ApplePay p={p} save={save} />
+          </Fold>
+          <Fold title="Gmail : e-mails importants, factures, rendez-vous">
+            <MailAlerts p={p} save={save} />
+          </Fold>
+          <Fold title="Paiements Apple Pay">
+            <ApplePay p={p} save={save} />
+          </Fold>
           {status?.lastError && <p className="text-xs text-red-600">Dernier souci côté assistant : {status.lastError}</p>}
-          <p className="text-xs text-soft">
-            Tâches : rappel envoyé si la tâche a une heure et un « Rappel » (ou si elle est « à faire absolument »). Une tâche déjà cochée ici n'est pas relancée.
-          </p>
+          <div className="border-t border-line/70 pt-2">
+            <Toggle checked={p.paused} onChange={(v) => save({ paused: v })} label="Suspendre les messages" />
+          </div>
           <button
             className="btn-ghost text-xs"
             disabled={busy}
@@ -719,10 +738,10 @@ function MailAlerts({ p, save }: { p: AssistantPrefs; save: (x: Partial<Assistan
   const [script, setScript] = useState<string | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => setText(p.mailRules.join('\n')), [p.mailRules.join('\n')]);
-  const copy = async () => {
+  const copy = async (rotate = false) => {
     setErr('');
     try {
-      const { key } = await callAssistant<{ key: string }>(p.serverUrl, 'mailkey');
+      const { key } = await callAssistant<{ key: string }>(p.serverUrl, 'mailkey', false, { rotate });
       const code = gmailScript(cleanUrl(p.serverUrl!), key);
       setScript(code);
       await navigator.clipboard?.writeText(code).then(
@@ -734,7 +753,7 @@ function MailAlerts({ p, save }: { p: AssistantPrefs; save: (x: Partial<Assistan
     }
   };
   return (
-    <div className="space-y-2 border-t border-line/70 pt-2" data-testid="tg-mail">
+    <div className="space-y-2" data-testid="tg-mail">
       <Toggle checked={p.mail} onChange={(v) => save({ mail: v })} label="E-mails : importants, factures, rendez-vous" />
       {p.mail && (
         <>
@@ -762,13 +781,19 @@ function MailAlerts({ p, save }: { p: AssistantPrefs; save: (x: Partial<Assistan
               data-testid="tg-mail-rules"
             />
           </Field>
-          <button className="btn-soft w-full" onClick={copy} data-testid="tg-mail-script">
+          <button className="btn-soft w-full" onClick={() => copy()} data-testid="tg-mail-script">
             Copier le script Gmail
           </button>
           <p className="text-xs text-soft">
-            À faire une seule fois : ouvre script.google.com → Nouveau projet, colle le script à la place du code, choisis « installer » puis Exécuter, et autorise Gmail. Il vérifie ta boîte toutes les
-            5 minutes et ne transmet que les e-mails qui correspondent à ta liste.
+            À faire une seule fois, de préférence sur un ordinateur : ouvre script.google.com → Nouveau projet, colle le script à la place du code, choisis « installer » puis Exécuter, et autorise Gmail
+            (« Paramètres avancés » → « Accéder à… »). Le script tourne chez Google toutes les 5 minutes. Il ne transmet à l'assistant que les e-mails de ta liste, les factures et devis, et les
+            rendez-vous ; jamais les codes de connexion ni les mots de passe.
           </p>
+          {script && (
+            <button className="btn-ghost text-xs" onClick={() => copy(true)}>
+              Changer la clé (l'ancien script cessera de fonctionner : recolle le nouveau)
+            </button>
+          )}
           {script && <textarea className="input min-h-[80px] font-mono text-[10px]" readOnly value={script} onFocus={(e) => e.currentTarget.select()} />}
           {err && <p className="text-sm text-red-600">{err}</p>}
         </>
@@ -781,49 +806,48 @@ function MailAlerts({ p, save }: { p: AssistantPrefs; save: (x: Partial<Assistan
 function ApplePay({ p, save }: { p: AssistantPrefs; save: (x: Partial<AssistantPrefs>) => unknown }) {
   const [key, setKey] = useState<string | null>(null);
   const [err, setErr] = useState('');
-  const url = p.serverUrl ? `${cleanUrl(p.serverUrl)}/pay` : '';
-  const show = async () => {
+  const url = p.serverUrl && key ? `${cleanUrl(p.serverUrl)}/pay/${key}` : '';
+  const show = async (rotate = false) => {
     setErr('');
     try {
-      setKey((await callAssistant<{ key: string }>(p.serverUrl, 'paykey')).key);
+      setKey((await callAssistant<{ key: string }>(p.serverUrl, 'paykey', false, { rotate })).key);
     } catch (e: any) {
       setErr(e.message);
     }
   };
   const copy = (v: string, what: string) => navigator.clipboard?.writeText(v).then(() => toast(`${what} copiée`), () => {});
   return (
-    <div className="space-y-2 border-t border-line/70 pt-2" data-testid="tg-pay">
-      <p className="label">Paiements Apple Pay</p>
+    <div className="space-y-2" data-testid="tg-pay">
       <Toggle checked={p.payNotify} onChange={(v) => save({ payNotify: v })} label="Message Telegram à chaque paiement (pour changer la catégorie)" />
       {!key ? (
-        <button className="btn-soft w-full" onClick={show} data-testid="tg-pay-setup">
+        <button className="btn-soft w-full" onClick={() => show()} data-testid="tg-pay-setup">
           Préparer le Raccourci iPhone
         </button>
       ) : (
         <div className="space-y-2 rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
           <p>
-            <strong>Une seule fois, dans l'app Raccourcis :</strong> Automatisation → <strong>+</strong> → <strong>Transaction</strong> → choisis ta ou tes cartes → « Exécuter immédiatement » →{' '}
-            <strong>Nouveau raccourci vide</strong>, puis ajoute l'action <strong>Obtenir le contenu de l'URL</strong> :
+            <strong>Une seule fois, sur ton iPhone (iOS 17 ou plus), app Raccourcis :</strong> Automatisation → <strong>+</strong> → <strong>Transaction</strong> → choisis ta ou tes cartes → «
+            Exécuter immédiatement » → Suivant → <strong>Nouveau raccourci vide</strong>, puis ajoute l'action <strong>Obtenir le contenu de l'URL</strong> :
           </p>
           <ul className="list-disc space-y-1 pl-4">
             <li>
-              URL :{' '}
-              <button className="underline" onClick={() => copy(url, 'Adresse')} data-testid="tg-pay-url">
+              URL (touche pour copier, elle contient ta clé) :{' '}
+              <button className="break-all underline" onClick={() => copy(url, 'Adresse')} data-testid="tg-pay-url">
                 {url}
               </button>
             </li>
             <li>Méthode : POST ; Corps de requête : JSON</li>
             <li>
-              En-tête <code>x-pay-key</code> :{' '}
-              <button className="break-all underline" onClick={() => copy(key, 'Clé')} data-testid="tg-pay-key">
-                {key}
-              </button>
-            </li>
-            <li>
-              Champs JSON : <code>amount</code> → variable « Montant », <code>merchant</code> → « Marchand »
+              Ajoute 2 champs Texte : <code>amount</code> → variable « Montant », <code>merchant</code> → « Commerçant » (ou « Marchand » selon ta version d'iOS)
             </li>
           </ul>
-          <p>Chaque paiement est ajouté à ton budget du jour, avec une catégorie devinée d'après le marchand. Touche l'adresse ou la clé pour la copier ; garde la clé pour toi.</p>
+          <p>Chaque paiement est ajouté à ton budget du jour, avec une catégorie devinée d'après le commerçant. Garde cette adresse pour toi.</p>
+          <span className="hidden" data-testid="tg-pay-key">
+            {key}
+          </span>
+          <button className="btn-ghost text-xs" onClick={() => show(true)}>
+            Changer la clé (à recoller ensuite dans le Raccourci)
+          </button>
         </div>
       )}
       {err && <p className="text-sm text-red-600">{err}</p>}

@@ -41,10 +41,18 @@ export function frDay(d: string, today: string) {
   if (diff === 0) return "aujourd'hui";
   if (diff === 1) return 'demain';
   const dt = new Date(dayNum(d) * 864e5);
-  return `${DAYS[dt.getUTCDay()]} ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}`;
+  return `${DAYS[dt.getUTCDay()]} ${dayOf(dt)} ${MONTHS[dt.getUTCMonth()]}`;
 }
 /** « lundi 7 décembre » */
 export function frDate(d: string) {
   const dt = new Date(dayNum(d) * 864e5);
-  return `${DAYS[dt.getUTCDay()]} ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}`;
+  return `${DAYS[dt.getUTCDay()]} ${dayOf(dt)} ${MONTHS[dt.getUTCMonth()]}`;
+}
+function dayOf(dt: Date) {
+  return dt.getUTCDate() === 1 ? '1er' : String(dt.getUTCDate());
+}
+/** « demain », « le mardi 15 décembre » : à placer après « avant », « jusqu'à »… */
+export function leDay(d: string, today: string) {
+  const s = frDay(d, today);
+  return s === "aujourd'hui" || s === 'demain' ? s : `le ${s}`;
 }
