@@ -2,7 +2,7 @@ import { FORMS, formOf } from '../lib/lifeforms';
 import type { TrackerForm } from '../db/types';
 import { GROUP_LABEL, GROUP_ORDER } from '../lib/journal';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowDown, ArrowUp, Bell, Cloud, Download, Moon, Palette, Plus, RefreshCw, ShieldCheck, Sun, Sunrise, Trash2, Upload, User } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, Cloud, Send, Download, Moon, Palette, Plus, RefreshCw, ShieldCheck, Sun, Sunrise, Trash2, Upload, User } from 'lucide-react';
 import { PrayerSheet, usePrayerSettings } from '../components/Prayers';
 import { todayISO } from '../lib/dates';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -17,6 +17,8 @@ import { COLORS, ICON_NAMES, Icon } from '../lib/icons';
 import { DEFAULT_PREFS, getPrefs, notifSupported, setPrefs, show, type NotifPrefs } from '../lib/notify';
 import { syncNow, syncStore, stopSync } from '../lib/sync/engine';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
+import { callAssistant, cleanUrl, type AssistantStatus } from '../lib/assistant';
+import { assistantPrefsOf, type AssistantPrefs } from '../lib/assistantPrefs';
 
 function PrayerSettingsCard() {
   const [open, setOpen] = useState(false);
@@ -95,6 +97,7 @@ export function SettingsPage() {
 
         <div className="min-w-0 space-y-7">
           <SyncCard />
+          <TelegramCard />
           <NotificationsCard />
           <BackupCard />
           <Card icon={<ShieldCheck size={18} />} title="Confidentialité">
@@ -284,7 +287,7 @@ function NotificationsCard() {
       )}
       <div className="rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
         <strong>Bon à savoir sur iPhone :</strong> une application web ne peut pas réveiller ton téléphone toute seule sans serveur payant. Les rappels sont donc envoyés quand le Life Planner est
-        ouvert ou vient d'être utilisé, et le récapitulatif s'affiche à la prochaine ouverture. Pour des alarmes fiables même app fermée et hors ligne, exporte tes rendez-vous vers le Calendrier
+        ouvert ou vient d'être utilisé, et le récapitulatif s'affiche à la prochaine ouverture. L'assistant Telegram (ci-dessus), lui, t'écrit même app fermée. Pour des alarmes fiables même app fermée et hors ligne, exporte tes rendez-vous vers le Calendrier
         d'Apple ci-dessous : ce sont alors les rappels natifs d'iOS qui sonnent.
       </div>
       <button
@@ -523,6 +526,165 @@ function SyncCard() {
               Se déconnecter
             </button>
           </div>
+        </>
+      )}
+      {err && <p className="text-sm text-red-600">{err}</p>}
+    </Card>
+  );
+}
+
+/** Assistant Telegram : récap du matin, rappels et boutons « Fait », même quand l'app est fermée. */
+function TelegramCard() {
+  const raw = useSetting<unknown>('telegram', null);
+  const p = assistantPrefsOf(raw);
+  const cfg = useLiveQuery(() => getMeta<Record<string, string> | null>('firebaseConfig', null), []);
+  const [signedIn, setSignedIn] = useState(false);
+  const [status, setStatus] = useState<AssistantStatus | null>(null);
+  const [url, setUrl] = useState(p.serverUrl || '');
+  const [link, setLink] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => setUrl(p.serverUrl || ''), [p.serverUrl]);
+
+  useEffect(() => {
+    if (!cfg) return setSignedIn(false);
+    let off = () => {};
+    import('../lib/sync/firebase').then((fb) => (off = fb.watchUser((u) => setSignedIn(!!u))));
+    return () => off();
+  }, [cfg?.projectId, cfg?.apiKey]);
+
+  const save = (x: Partial<AssistantPrefs>) => setSetting('telegram', { ...p, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || p.tz, ...x });
+  const refresh = async () => {
+    if (!p.serverUrl || !signedIn) return setStatus(null);
+    try {
+      const st = await callAssistant<AssistantStatus>(p.serverUrl, 'status');
+      setStatus(st);
+      if (st.linked) setLink(null);
+      return st;
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+  useEffect(() => {
+    refresh();
+  }, [p.serverUrl, signedIn]);
+  // En attendant que tu touches « Démarrer » dans Telegram.
+  useEffect(() => {
+    if (!link) return;
+    const iv = setInterval(refresh, 3000);
+    const stop = setTimeout(() => clearInterval(iv), 15 * 60 * 1000);
+    return () => {
+      clearInterval(iv);
+      clearTimeout(stop);
+    };
+  }, [link]);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setErr('');
+    try {
+      await fn();
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const connect = () =>
+    run(async () => {
+      const server = cleanUrl(url);
+      if (server !== p.serverUrl) await save({ serverUrl: server });
+      else await save({});
+      const r = await callAssistant<{ link: string }>(server, 'link', true);
+      setLink(r.link);
+      window.open(r.link, '_blank');
+    });
+  const linked = !!status?.linked;
+
+  return (
+    <Card icon={<Send size={18} />} title="Assistant Telegram">
+      <p className="text-sm text-soft">
+        Ton assistant t'écrit sur Telegram à partir de ce que tu as déjà saisi ici : le récap du matin, un rappel avant tes rendez-vous, et pour les tâches avec un rappel les boutons « Fait », « Dans 1 h »
+        et « Demain ». Même quand l'app est fermée.
+      </p>
+      {!cfg || !signedIn ? (
+        <p className="rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
+          Active d'abord la <strong>synchronisation</strong> (carte ci-dessus) : c'est elle qui permet à l'assistant de connaître ton agenda quand l'app est fermée.
+        </p>
+      ) : !linked ? (
+        <>
+          <Field label="Adresse de ton assistant" hint="Affichée à la fin de l'installation (se termine par workers.dev).">
+            <input className="input" inputMode="url" autoCapitalize="none" autoCorrect="off" placeholder="https://life-planner-assistant….workers.dev" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="tg-url" />
+          </Field>
+          <button className="btn-primary w-full" disabled={busy || !url.trim()} onClick={connect} data-testid="tg-connect">
+            <Send size={16} /> Connecter Telegram
+          </button>
+          {link && (
+            <div className="space-y-2 rounded-xl bg-blush/50 p-3 text-sm" data-testid="tg-link">
+              <p>Dans Telegram, touche « Démarrer » : ton compte sera associé à l'assistant, et à lui seul.</p>
+              <a className="btn-soft w-full" href={link} target="_blank" rel="noreferrer">
+                Ouvrir Telegram
+              </a>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="flex items-center gap-2 text-sm" data-testid="tg-linked">
+            <span className={`h-2.5 w-2.5 rounded-full ${p.paused ? 'bg-amber-400' : 'bg-[#8E6BB0]'}`} />
+            <span className="flex-1">
+              Connecté à {status?.chatName || 'Telegram'}
+              {status?.bot ? ` · @${status.bot}` : ''}
+            </span>
+          </div>
+          <button
+            className="btn-soft w-full"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await callAssistant(p.serverUrl, 'test');
+                toast('Message envoyé sur Telegram');
+              })
+            }
+            data-testid="tg-test"
+          >
+            Envoyer un message test
+          </button>
+          <div className="space-y-1 border-t border-line/70 pt-2">
+            <Toggle checked={p.paused} onChange={(v) => save({ paused: v })} label="Suspendre les messages" />
+            <Toggle checked={p.recap} onChange={(v) => save({ recap: v })} label="Récap du matin" />
+            {p.recap && (
+              <Field label="Heure du récap">
+                <input type="time" className="input py-2" value={p.recapTime} onChange={(e) => save({ recapTime: e.target.value || '08:00' })} data-testid="tg-recap-time" />
+              </Field>
+            )}
+            <Field label="Rappel des rendez-vous" hint="Un rendez-vous peut avoir son propre délai (champ « Rappel »). Un rendez-vous décalé ou annulé est pris en compte.">
+              <select className="input py-2 text-sm" value={p.eventsBefore} onChange={(e) => save({ eventsBefore: Number(e.target.value) })}>
+                <option value={0}>À l'heure</option>
+                <option value={10}>10 min avant</option>
+                <option value={30}>30 min avant</option>
+                <option value={60}>1 h avant</option>
+                <option value={120}>2 h avant</option>
+                <option value={1440}>La veille</option>
+              </select>
+            </Field>
+          </div>
+          {status?.lastError && <p className="text-xs text-red-600">Dernier souci côté assistant : {status.lastError}</p>}
+          <p className="text-xs text-soft">
+            Tâches : rappel envoyé si la tâche a une heure et un « Rappel » (ou si elle est « à faire absolument »). Une tâche déjà cochée ici n'est pas relancée.
+          </p>
+          <button
+            className="btn-ghost text-xs"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await callAssistant(p.serverUrl, 'unlink');
+                setStatus({ linked: false });
+              })
+            }
+          >
+            Déconnecter Telegram
+          </button>
         </>
       )}
       {err && <p className="text-sm text-red-600">{err}</p>}
