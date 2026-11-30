@@ -15,6 +15,7 @@ import { useSetting } from '../lib/hooks';
 import { buildICS } from '../lib/ics';
 import { COLORS, ICON_NAMES, Icon } from '../lib/icons';
 import { DEFAULT_PREFS, getPrefs, notifSupported, setPrefs, show, type NotifPrefs } from '../lib/notify';
+import { enablePush, pushState, syncPush, testPush } from '../lib/push';
 import { syncNow, syncStore, stopSync } from '../lib/sync/engine';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
 
@@ -226,22 +227,50 @@ function ListManager({ table, title, withKind, withGroup, kindFilter }: { table:
 function NotificationsCard() {
   const [p, setP] = useState<NotifPrefs>(DEFAULT_PREFS);
   const [perm, setPerm] = useState(notifSupported() ? Notification.permission : 'unsupported');
+  const [push, setPush] = useState<Awaited<ReturnType<typeof pushState>>>('unconfigured');
+  const [busy, setBusy] = useState(false);
+  const refresh = () => pushState().then(setPush).catch(() => setPush('off'));
   useEffect(() => {
     getPrefs().then(setP);
+    refresh();
   }, []);
   const save = (x: Partial<NotifPrefs>) => {
     const n = { ...p, ...x };
     setP(n);
-    setPrefs(n);
+    setPrefs(n).then(() => syncPush().catch(() => {}));
   };
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
+  const turnOnPush = async () => {
+    setBusy(true);
+    try {
+      // Le réglage partagé doit exister avant le premier envoi (la liste vaut pour tous les appareils).
+      await setPrefs({ ...p, enabled: true });
+      await enablePush();
+      toast('Rappels activés, même appli fermée');
+    } catch (e) {
+      toast(String((e as Error)?.message || e));
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
   const enable = async () => {
     if (!notifSupported()) return;
     const r = await Notification.requestPermission();
     setPerm(r);
     if (r === 'granted') {
       save({ enabled: true });
-      show('Notifications activées', 'Tu recevras tes rappels du Life Planner.');
+      if ((await pushState()) === 'off') await turnOnPush();
+      else show('Notifications activées', 'Tu recevras tes rappels du Life Planner.');
+    }
+  };
+  const test = async () => {
+    if (push !== 'on') return show('Test', 'Les notifications fonctionnent.');
+    try {
+      await testPush();
+      toast('Envoyé : la notification arrive dans quelques secondes');
+    } catch (e) {
+      toast(String((e as Error)?.message || e));
     }
   };
   return (
@@ -250,6 +279,8 @@ function NotificationsCard() {
         <p className="text-sm text-soft">
           {standalone ? 'Ce navigateur ne gère pas les notifications.' : "Sur iPhone et iPad, les notifications ne sont possibles qu'une fois l'app ajoutée à l'écran d'accueil (iOS 16.4 ou plus)."}
         </p>
+      ) : perm === 'denied' ? (
+        <p className="text-sm text-soft">Les notifications sont bloquées pour cette app. Sur iPhone : Réglages › Notifications › Life Planner › Autoriser les notifications, puis rouvre l'app.</p>
       ) : perm !== 'granted' ? (
         <button className="btn-primary" onClick={enable}>
           <Bell size={16} /> Activer les notifications
@@ -259,6 +290,24 @@ function NotificationsCard() {
           <Toggle checked={p.enabled} onChange={(v) => save({ enabled: v })} label="Notifications activées" />
           {p.enabled && (
             <div className="space-y-1 border-t border-line/70 pt-2">
+              <div className="rounded-xl border border-line/70 p-3 text-sm" data-testid="push-state">
+                {push === 'on' ? (
+                  <p>
+                    <strong>Appli fermée : activé sur cet appareil.</strong> Tes rappels arrivent à l'heure, même téléphone verrouillé.
+                  </p>
+                ) : push === 'off' ? (
+                  <>
+                    <p className="mb-2">Pour recevoir tes rappels même quand l'appli est fermée, active-les sur cet appareil.</p>
+                    <button className="btn-primary w-full" disabled={busy} onClick={turnOnPush} data-testid="push-enable">
+                      <Bell size={16} /> {busy ? 'Activation…' : 'Recevoir les rappels appli fermée'}
+                    </button>
+                  </>
+                ) : push === 'unconfigured' ? (
+                  <p className="text-soft">Le service qui envoie les rappels appli fermée n'est pas encore installé : pour l'instant, ils arrivent seulement quand l'appli est ouverte.</p>
+                ) : (
+                  <p className="text-soft">Cet appareil ne peut recevoir les rappels que quand l'appli est ouverte.</p>
+                )}
+              </div>
               <Toggle checked={p.events} onChange={(v) => save({ events: v })} label="Rappels de rendez-vous" />
               {p.events && (
                 <select className="input py-2 text-sm" value={p.eventsBefore} onChange={(e) => save({ eventsBefore: Number(e.target.value) })}>
@@ -272,12 +321,29 @@ function NotificationsCard() {
               <Toggle checked={p.priority} onChange={(v) => save({ priority: v })} label="Tâches essentielles (à leur heure)" />
               <Toggle checked={p.deadlines} onChange={(v) => save({ deadlines: v })} label="Échéances (la veille et le jour même)" />
               <Toggle checked={p.payments} onChange={(v) => save({ payments: v })} label="Prélèvements du jour" />
-              <Toggle checked={p.daily} onChange={(v) => save({ daily: v })} label="Récapitulatif quotidien" />
-              <Toggle checked={p.weekly} onChange={(v) => save({ weekly: v })} label="Récapitulatif hebdomadaire (lundi)" />
-              <Field label="Heure des récapitulatifs">
-                <input type="time" className="input py-2" value={p.dailyTime} onChange={(e) => save({ dailyTime: e.target.value || '08:00' })} />
-              </Field>
-              <button className="btn-soft mt-2" onClick={() => show('Test', 'Les notifications fonctionnent.')}>
+              <Toggle checked={p.prayers} onChange={(v) => save({ prayers: v })} label="Heures de prière" />
+              {p.prayers && (
+                <select className="input py-2 text-sm" value={p.prayersBefore} onChange={(e) => save({ prayersBefore: Number(e.target.value) })} data-testid="prayers-before">
+                  <option value={0}>À l'heure de la prière</option>
+                  <option value={5}>5 min avant</option>
+                  <option value={10}>10 min avant</option>
+                  <option value={15}>15 min avant</option>
+                </select>
+              )}
+              <Toggle checked={p.daily} onChange={(v) => save({ daily: v })} label="Récap du matin" />
+              {p.daily && (
+                <Field label="Heure du récap du matin">
+                  <input type="time" className="input py-2" value={p.dailyTime} onChange={(e) => save({ dailyTime: e.target.value || '08:00' })} />
+                </Field>
+              )}
+              <Toggle checked={p.evening} onChange={(v) => save({ evening: v })} label="Récap du soir (demain + journal)" />
+              {p.evening && (
+                <Field label="Heure du récap du soir">
+                  <input type="time" className="input py-2" value={p.eveningTime} onChange={(e) => save({ eveningTime: e.target.value || '21:00' })} />
+                </Field>
+              )}
+              <Toggle checked={p.weekly} onChange={(v) => save({ weekly: v })} label="Récap de la semaine (lundi matin)" />
+              <button className="btn-soft mt-2" onClick={test} data-testid="notif-test">
                 Tester une notification
               </button>
             </div>
@@ -285,9 +351,8 @@ function NotificationsCard() {
         </>
       )}
       <div className="rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
-        <strong>Bon à savoir sur iPhone :</strong> une application web ne peut pas réveiller ton téléphone toute seule sans serveur payant. Les rappels sont donc envoyés quand le Life Planner est
-        ouvert ou vient d'être utilisé, et le récapitulatif s'affiche à la prochaine ouverture. Pour des alarmes fiables même app fermée et hors ligne, exporte tes rendez-vous vers le Calendrier
-        d'Apple ci-dessous : ce sont alors les rappels natifs d'iOS qui sonnent.
+        <strong>Bon à savoir :</strong> les rappels sont préparés pour les 7 prochains jours et mis à jour chaque fois que tu modifies quelque chose. Si tu n'ouvres pas l'appli pendant plus
+        d'une semaine, ouvre-la une fois pour relancer la liste. Tu peux aussi copier tes rendez-vous dans le Calendrier d'Apple :
       </div>
       <button
         className="btn-soft"
