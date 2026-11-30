@@ -12,13 +12,9 @@ export function fromISO(s: ISODate): Date {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d, 12, 0, 0); // midi : insensible aux changements d'heure
 }
-/**
- * La journée commence à 4 h du matin, pas à minuit : une soirée notée à 2 h reste sur la bonne journée,
- * et les tâches du jour ne sont pas reportées en pleine nuit.
- */
-export const DAY_STARTS_AT = 4;
+/** Date du jour : le vrai jour du calendrier, en heure locale (lundi 1 h du matin = lundi). */
 export function todayISO(): ISODate {
-  return toISO(new Date(Date.now() - DAY_STARTS_AT * 3600e3));
+  return toISO(new Date(Date.now()));
 }
 export function addDays(s: ISODate, n: number): ISODate {
   const d = fromISO(s);
