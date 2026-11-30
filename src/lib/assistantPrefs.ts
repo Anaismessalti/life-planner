@@ -13,6 +13,10 @@ export interface AssistantPrefs {
   tz: string;
   /** Adresse du serveur de l'assistant (https://….workers.dev). */
   serverUrl?: string;
+  /** Alertes Telegram pour les e-mails importants (Gmail). */
+  mail: boolean;
+  /** Ce qui rend un e-mail important : une adresse, @domaine ou un mot-clé par ligne ; « - » devant pour exclure. */
+  mailRules: string[];
 }
-export const DEFAULT_ASSISTANT_PREFS: AssistantPrefs = { recap: true, recapTime: '08:00', paused: false, eventsBefore: 30, tz: 'Europe/Paris' };
+export const DEFAULT_ASSISTANT_PREFS: AssistantPrefs = { recap: true, recapTime: '08:00', paused: false, eventsBefore: 30, tz: 'Europe/Paris', mail: false, mailRules: [] };
 export const assistantPrefsOf = (v: unknown): AssistantPrefs => ({ ...DEFAULT_ASSISTANT_PREFS, ...((v && typeof v === 'object' ? v : {}) as Partial<AssistantPrefs>) });

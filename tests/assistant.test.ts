@@ -157,3 +157,24 @@ describe('format Firestore', () => {
     expect(fromFields(toFields(rec))).toEqual(expected);
   });
 });
+
+import { cleanRules, gmailScript, mailMatches } from '../src/lib/mailRules';
+describe('e-mails importants', () => {
+  const rules = cleanRules('@mutuelle.fr\nImpôts\nanna@exemple.fr\n-newsletter@mutuelle.fr');
+  const cases: [string, string, boolean][] = [
+    ['Ma Mutuelle <contact@mutuelle.fr>', 'Votre remboursement', true],
+    ['Anna <ANNA@exemple.fr>', 'Coucou', true],
+    ['DGFiP <no-reply@dgfip.finances.gouv.fr>', 'Votre avis d’impots 2026', true],
+    ['Mutuelle <newsletter@mutuelle.fr>', 'Promo', false],
+    ['Zara <news@zara.com>', 'Soldes', false],
+    ['bob@exemple.fr', 'Salut', false],
+  ];
+  it('règles : adresse, domaine, mot-clé sans accents, exclusion', () => {
+    for (const [from, subject, want] of cases) expect([from, mailMatches(rules, from, subject)]).toEqual([from, want]);
+  });
+  it('le script Gmail est du JavaScript valide et applique les mêmes règles', () => {
+    const code = gmailScript('https://x.workers.dev', 'cle');
+    const important = new Function(`${code}; return important;`)();
+    for (const [from, subject, want] of cases) expect([from, important(rules, from, subject)]).toEqual([from, want]);
+  });
+});

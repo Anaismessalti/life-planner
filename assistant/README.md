@@ -6,6 +6,8 @@ Un petit serveur gratuit (Cloudflare Workers) qui t'écrit sur Telegram à parti
 - **un rappel avant chaque rendez-vous** (délai par défaut dans les Paramètres, ou celui du rendez-vous). Un rendez-vous décalé est rappelé à sa nouvelle heure ; annulé ou supprimé, il n'est plus rappelé ;
 - **un rappel pour les tâches qui ont une heure et un « Rappel »** (ou « à faire absolument » à leur heure), avec les boutons **Fait**, **Dans 1 h** et **Demain**, qui modifient la même tâche dans le planner. Une tâche déjà cochée n'est pas relancée, et si tu la coches dans l'app après le rappel, les boutons disparaissent du message.
 
+- **les e-mails importants** (facultatif) : tu listes dans les Paramètres les expéditeurs, domaines ou mots-clés qui comptent ; un petit script installé dans ton Gmail te prévient sur Telegram, avec « Ouvrir dans Gmail » et « Plus jamais de cet expéditeur ».
+
 Il fonctionne même iPhone verrouillé et app fermée : il lit chaque minute ta synchronisation Firebase (celle que l'app utilise déjà).
 
 ## Comment ça marche
@@ -56,6 +58,16 @@ Ensuite, chaque modification de l'assistant est remise en ligne automatiquement.
 1. Life Planner → **Paramètres → Assistant Telegram** (la synchronisation doit être active).
 2. Colle l'adresse de l'assistant, touche **Connecter Telegram**, puis **Démarrer** dans Telegram.
 3. Touche **Envoyer un message test**, choisis l'heure du récap et le délai des rappels de rendez-vous.
+
+### 6. (Facultatif) Alertes pour les e-mails importants
+
+1. Paramètres → Assistant Telegram → active **Alertes pour les e-mails importants** et écris tes règles, une par ligne :
+   `anna@exemple.fr` (un expéditeur), `@mutuelle.fr` (tout un domaine), `impôts` (un mot de l'expéditeur ou de l'objet), `-newsletter@exemple.fr` (jamais).
+2. Touche **Copier le script Gmail**.
+3. Sur ordinateur ou iPad, ouvre https://script.google.com avec ton compte Gmail → **Nouveau projet**, remplace le code par le script copié, enregistre.
+4. En haut, choisis la fonction **installer** puis **Exécuter**, et autorise l'accès (Google affiche « application non validée » : c'est ton propre script, choisis « Paramètres avancés → Accéder au projet »).
+
+Le script tourne chez Google toutes les 5 minutes, regarde les e-mails non lus des 2 derniers jours et n'envoie à l'assistant que ceux qui correspondent à tes règles (expéditeur, objet et début du texte). Tes règles se modifient ensuite uniquement dans l'app.
 
 ## Tester le parcours complet
 

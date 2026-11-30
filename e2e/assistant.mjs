@@ -8,7 +8,9 @@
 import { chromium, devices } from 'playwright';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -173,6 +175,63 @@ const beforeTap = calls.length;
 await telegramUpdate({ update_id: 11, callback_query: { id: 'cb2', from: { id: CHAT }, data: r2.data.reply_markup.inline_keyboard[0][1].callback_data, message: { message_id: r2.result.message_id, chat: { id: CHAT } } } });
 const a2 = calls.slice(beforeTap).find((c) => c.method === 'answerCallbackQuery');
 ok('Ancien bouton « Dans 1 h » sur une tâche cochée : rien n’est relancé', a2?.data.text.includes('Déjà cochée'), a2?.data.text);
+
+// E-mails importants : règles dans l'app, vrai script Gmail exécuté avec une fausse boîte de réception
+await page.goto(BASE + '#/settings');
+await page.getByTestId('tg-linked').waitFor({ timeout: 15000 });
+await page.getByRole('switch', { name: 'Alertes pour les e-mails importants' }).click();
+await page.getByTestId('tg-mail-rules').fill('@mutuelle.fr\nimpôts');
+await page.getByTestId('tg-mail-rules').blur();
+await page.getByTestId('tg-mail-script').click();
+const script = await page.locator('[data-testid=tg-mail] textarea[readonly]').inputValue();
+ok('« Copier le script Gmail » donne un script avec l’adresse et une clé', script.includes(WORKER) && /const CLE = "[0-9a-f]{48}"/.test(script));
+await page.waitForTimeout(4000);
+const dir = mkdtempSync(join(tmpdir(), 'lp-gas-'));
+writeFileSync(join(dir, 'script.js'), script);
+writeFileSync(join(dir, 'inbox.json'), JSON.stringify([]));
+writeFileSync(join(dir, 'harness.cjs'), `
+const { execFileSync } = require('child_process'); const fs = require('fs'); const dir = __dirname;
+const inbox = JSON.parse(fs.readFileSync(dir + '/inbox.json', 'utf8'));
+const props = fs.existsSync(dir + '/props.json') ? JSON.parse(fs.readFileSync(dir + '/props.json', 'utf8')) : {};
+const UrlFetchApp = { fetch(url, o = {}) { const a = ['-s', '-X', (o.method || 'get').toUpperCase(), url]; for (const [k, v] of Object.entries(o.headers || {})) a.push('-H', k + ': ' + v); if (o.payload) a.push('-H', 'content-type: application/json', '--data-binary', o.payload); const out = execFileSync('curl', a).toString(); return { getContentText: () => out }; } };
+const PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; fs.writeFileSync(dir + '/props.json', JSON.stringify(props)); } }) };
+const GmailApp = { search: () => inbox.map((m) => ({ getId: () => 't-' + m.id, getMessages: () => [{ getId: () => m.id, isUnread: () => true, getFrom: () => m.from, getSubject: () => m.subject, getPlainBody: () => m.body }] })) };
+const ScriptApp = { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() {} }) }) }) };
+new Function('UrlFetchApp', 'PropertiesService', 'GmailApp', 'ScriptApp', fs.readFileSync(dir + '/script.js', 'utf8') + '; installer();')(UrlFetchApp, PropertiesService, GmailApp, ScriptApp);
+`);
+const gas = async (mails) => {
+  writeFileSync(join(dir, 'inbox.json'), JSON.stringify(mails));
+  await promisify(execFile)('node', [join(dir, 'harness.cjs')]);
+};
+const inbox = [
+  { id: 'm1', from: 'Ma Mutuelle <contact@mutuelle.fr>', subject: 'Votre remboursement', body: 'Bonjour, votre remboursement de 42 € a été effectué.' },
+  { id: 'm2', from: 'Zara <news@zara.com>', subject: 'Soldes', body: 'Jusqu’à -50 %' },
+  { id: 'm3', from: 'DGFiP <no-reply@dgfip.finances.gouv.fr>', subject: 'Votre avis d’impôts', body: 'Votre avis est disponible.' },
+];
+let n0 = calls.length;
+await gas(inbox);
+const mails = calls.slice(n0).filter((c) => c.method === 'sendMessage');
+ok('Alertes reçues pour les 2 e-mails importants, pas pour la pub', mails.length === 2 && mails.some((c) => c.data.text.includes('contact@mutuelle.fr')) && mails.some((c) => c.data.text.includes('impôts')) && !mails.some((c) => c.data.text.includes('Zara')), mails.map((c) => c.data.text.split('\n')[0]).join(' / '));
+n0 = calls.length;
+await gas(inbox);
+ok('Pas de doublon au passage suivant du script', !calls.slice(n0).some((c) => c.method === 'sendMessage'));
+const mut = mails.find((c) => c.data.text.includes('contact@mutuelle.fr'));
+const mute = mut.data.reply_markup.inline_keyboard.flat().find((b) => b.callback_data)?.callback_data;
+ok('Bouton « Ouvrir dans Gmail »', mut.data.reply_markup.inline_keyboard[0][0].url?.startsWith('https://mail.google.com/'));
+n0 = calls.length;
+await telegramUpdate({ update_id: 20, callback_query: { id: 'cb3', from: { id: CHAT }, data: mute, message: { message_id: mut.result.message_id, chat: { id: CHAT } } } });
+const a3 = calls.slice(n0).find((c) => c.method === 'answerCallbackQuery');
+ok('« Plus jamais de cet expéditeur » confirmé', a3?.data.text.includes('contact@mutuelle.fr'), a3?.data.text);
+let muted = false;
+for (let i = 0; i < 10 && !muted; i++) {
+  await page.click('button:has-text("Synchroniser")');
+  await page.waitForTimeout(2000);
+  muted = (await page.getByTestId('tg-mail-rules').inputValue()).includes('-contact@mutuelle.fr');
+}
+ok('L’exclusion apparaît dans les règles de l’app', muted);
+n0 = calls.length;
+await gas([{ id: 'm4', from: 'Ma Mutuelle <contact@mutuelle.fr>', subject: 'Autre message', body: '…' }]);
+ok('Plus d’alerte pour cet expéditeur', !calls.slice(n0).some((c) => c.method === 'sendMessage'));
 
 // Suspendre
 await page.goto(BASE + '#/settings');

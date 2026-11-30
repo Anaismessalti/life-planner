@@ -19,6 +19,7 @@ import { syncNow, syncStore, stopSync } from '../lib/sync/engine';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
 import { callAssistant, cleanUrl, type AssistantStatus } from '../lib/assistant';
 import { assistantPrefsOf, type AssistantPrefs } from '../lib/assistantPrefs';
+import { cleanRules, gmailScript } from '../lib/mailRules';
 
 function PrayerSettingsCard() {
   const [open, setOpen] = useState(false);
@@ -669,6 +670,7 @@ function TelegramCard() {
               </select>
             </Field>
           </div>
+          <MailAlerts p={p} save={save} />
           {status?.lastError && <p className="text-xs text-red-600">Dernier souci côté assistant : {status.lastError}</p>}
           <p className="text-xs text-soft">
             Tâches : rappel envoyé si la tâche a une heure et un « Rappel » (ou si elle est « à faire absolument »). Une tâche déjà cochée ici n'est pas relancée.
@@ -689,5 +691,55 @@ function TelegramCard() {
       )}
       {err && <p className="text-sm text-red-600">{err}</p>}
     </Card>
+  );
+}
+
+/** E-mails importants : règles modifiables ici, script Gmail à installer une fois. */
+function MailAlerts({ p, save }: { p: AssistantPrefs; save: (x: Partial<AssistantPrefs>) => unknown }) {
+  const [text, setText] = useState(p.mailRules.join('\n'));
+  const [script, setScript] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => setText(p.mailRules.join('\n')), [p.mailRules.join('\n')]);
+  const copy = async () => {
+    setErr('');
+    try {
+      const { key } = await callAssistant<{ key: string }>(p.serverUrl, 'mailkey');
+      const code = gmailScript(cleanUrl(p.serverUrl!), key);
+      setScript(code);
+      await navigator.clipboard?.writeText(code).then(
+        () => toast('Script copié'),
+        () => {},
+      );
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+  return (
+    <div className="space-y-2 border-t border-line/70 pt-2" data-testid="tg-mail">
+      <Toggle checked={p.mail} onChange={(v) => save({ mail: v })} label="Alertes pour les e-mails importants" />
+      {p.mail && (
+        <>
+          <Field label="Ce qui est important" hint="Un par ligne : une adresse (anna@exemple.fr), un domaine (@mutuelle.fr) ou un mot de l'objet (impôts). Mets « - » devant pour exclure.">
+            <textarea
+              className="input min-h-[96px] text-sm"
+              value={text}
+              placeholder={'@mutuelle.fr\nimpôts\nbanque\n-newsletter@exemple.fr'}
+              onChange={(e) => setText(e.target.value)}
+              onBlur={() => save({ mailRules: cleanRules(text) })}
+              data-testid="tg-mail-rules"
+            />
+          </Field>
+          <button className="btn-soft w-full" onClick={copy} data-testid="tg-mail-script">
+            Copier le script Gmail
+          </button>
+          <p className="text-xs text-soft">
+            À faire une seule fois : ouvre script.google.com → Nouveau projet, colle le script à la place du code, choisis « installer » puis Exécuter, et autorise Gmail. Il vérifie ta boîte toutes les
+            5 minutes et ne transmet que les e-mails qui correspondent à ta liste.
+          </p>
+          {script && <textarea className="input min-h-[80px] font-mono text-[10px]" readOnly value={script} onFocus={(e) => e.currentTarget.select()} />}
+          {err && <p className="text-sm text-red-600">{err}</p>}
+        </>
+      )}
+    </div>
   );
 }

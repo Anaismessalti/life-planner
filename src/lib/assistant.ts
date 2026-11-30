@@ -17,7 +17,7 @@ async function tokens() {
   return fb.authTokens();
 }
 
-export async function callAssistant<T = any>(serverUrl: string | undefined, path: 'link' | 'status' | 'test' | 'unlink', withRefresh = false): Promise<T> {
+export async function callAssistant<T = any>(serverUrl: string | undefined, path: 'link' | 'status' | 'test' | 'unlink' | 'mailkey', withRefresh = false): Promise<T> {
   if (!serverUrl) throw new Error("Renseigne d'abord l'adresse de ton assistant.");
   const t = await tokens();
   if (!t) throw new Error('Connecte-toi d’abord à la synchronisation (carte ci-dessus).');

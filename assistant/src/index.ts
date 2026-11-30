@@ -4,6 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { DayLog, Task } from '../../src/db/types';
 import { expandTasks, isClosed } from '../../src/lib/expand';
 import { materializeRecord, patchRecord } from '../../src/lib/sync/stamp';
+import { mailMatches, parseFrom } from '../../src/lib/mailRules';
 import { Firestore, lookupUser, refreshIdToken, type FbEnv, type RemoteDoc } from './firestore';
 import { actionPatch, actionReply, planMessages, prefsOf, recapText, windowOf, type Action, type AssistantPrefs } from './plan';
 import { closeMessage, sendMessage, tg, webhookSecret, type Button, type TgEnv } from './telegram';
@@ -238,6 +239,18 @@ export class Assistant extends DurableObject<Env> {
       if (!chat || q.message?.chat?.id !== chat) return;
       const [a, n] = String(q.data || '').split(':');
       const s = this.sql.exec<{ task_id: string; date: string; text: string }>('SELECT task_id, date, text FROM sent WHERE n = ?', Number(n)).toArray()[0];
+      if (a === 'x' && s) {
+        let reply: string;
+        try {
+          reply = await this.muteSender(s.task_id);
+        } catch (err: any) {
+          reply = 'Oups, le planner ne répond pas. Réessaie dans un instant.';
+          this.set('lastError', `${new Date().toISOString()} e-mail : ${err?.message || err}`);
+        }
+        await tg(this.env, 'answerCallbackQuery', { callback_query_id: q.id, text: reply });
+        await closeMessage(this.env, chat, q.message.message_id, `${s.text}\n\n${reply}`).catch(() => {});
+        return;
+      }
       const action = ACTIONS[a];
       if (!s || !action) {
         await tg(this.env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Ce rappel a expiré.' });
@@ -283,6 +296,63 @@ export class Assistant extends DurableObject<Env> {
       return;
     }
     await sendMessage(this.env, chat, "Je t'écris pour tes récaps et tes rappels. Pour ajouter ou modifier quelque chose, utilise ton Life Planner.\n\n/aujourdhui : le récap de ta journée.");
+  }
+
+  // ---------- e-mails importants (script Gmail) ----------
+  mailKey(create = false) {
+    let k = this.get('mailkey');
+    if (!k && create) {
+      k = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      this.set('mailkey', k);
+    }
+    return k;
+  }
+  mailRules() {
+    const p = this.prefs();
+    return { active: !!this.chat() && p.mail && !p.paused && p.mailRules.length > 0, rules: p.mailRules };
+  }
+  async onMail(m: { id?: string; from?: string; subject?: string; snippet?: string; link?: string }) {
+    const chat = this.chat();
+    const { active, rules } = this.mailRules();
+    if (!chat || !active || !m.id || !m.from) return { sent: false };
+    if (!mailMatches(rules, m.from, m.subject || '')) return { sent: false };
+    const key = `mail:${m.id}`;
+    if (this.sql.exec('SELECT 1 FROM sent WHERE key = ?', key).toArray().length) return { sent: false };
+    const { name, address } = parseFrom(m.from);
+    const text = `✉️ E-mail important de ${name || address}${name ? ` (${address})` : ''}\n${m.subject || '(sans objet)'}${m.snippet ? `\n\n${m.snippet.slice(0, 200)}` : ''}`;
+    const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, task_id, open, text) VALUES (?, ?, ?, 0, ?) RETURNING n', key, Date.now(), address, text).one().n;
+    const buttons: any[][] = [];
+    if (m.link && /^https:\/\/mail\.google\.com\//.test(m.link)) buttons.push([{ text: 'Ouvrir dans Gmail', url: m.link }]);
+    buttons.push([{ text: '🔕 Plus jamais de cet expéditeur', callback_data: `x:${n}` }]);
+    try {
+      const msg = await sendMessage(this.env, chat, text, buttons);
+      this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
+    } catch (err) {
+      this.sql.exec('DELETE FROM sent WHERE n = ?', n);
+      throw err;
+    }
+    return { sent: true };
+  }
+  /** « Plus jamais de cet expéditeur » : ajoute une exclusion aux règles, dans les réglages de l'app. */
+  async muteSender(address: string): Promise<string> {
+    const fs = this.fs();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const doc = await fs.get('settings', 'telegram');
+      if (!doc) return 'Réglages introuvables.';
+      const cur = doc.record;
+      const value = prefsOf(cur.value);
+      if (value.mailRules.includes(`-${address}`)) return `🔕 ${address} est déjà exclu.`;
+      const rec = patchRecord(cur, { value: { ...value, mailRules: [...value.mailRules, `-${address}`] } } as any, Date.now()).record;
+      try {
+        await fs.put('settings', rec, doc);
+      } catch (err: any) {
+        if (err.status === 400 || err.status === 409 || err.status === 412) continue;
+        throw err;
+      }
+      this.store({ ...doc, record: rec });
+      return `🔕 C'est noté : plus d'alerte pour ${address}. Tu peux changer ça dans les Paramètres.`;
+    }
+    return 'Réessaie dans un instant.';
   }
 
   // ---------- API pour l'app ----------
@@ -334,6 +404,7 @@ export class Assistant extends DurableObject<Env> {
       await sendMessage(this.env, chat, `👋 Message test du Life Planner : tout fonctionne !\n\nVoici à quoi ressemblera ton récap de ${prefs.recapTime.replace(':', ' h ')} :\n${recapText(this.tasksAround(today), this.log(today), today)}${prefs.paused ? '\n\n⏸ Les messages sont suspendus en ce moment.' : ''}`);
       return { ok: true };
     }
+    if (path === 'mailkey') return { key: this.mailKey(true) };
     if (path === 'unlink') {
       for (const k of ['chat', 'chatName', 'refresh', 'idtoken', 'idexp', 'linkcode']) this.set(k, null);
       this.sql.exec('DELETE FROM sent');
@@ -348,6 +419,15 @@ export class Assistant extends DurableObject<Env> {
       if (url.pathname === '/telegram') {
         await this.onTelegram(await req.json());
         return new Response('ok');
+      }
+      if (url.pathname === '/mail/rules' || url.pathname === '/mail') {
+        const k = this.mailKey();
+        if (!k || req.headers.get('x-mail-key') !== k) return Response.json({ error: 'Clé invalide' }, { status: 403 });
+        if (url.pathname === '/mail/rules') {
+          await this.pull().catch(() => {});
+          return Response.json(this.mailRules());
+        }
+        return Response.json(await this.onMail(await req.json()));
       }
       if (url.pathname === '/tick') return Response.json(await this.tick(Number(url.searchParams.get('now')) || undefined));
       if (url.pathname.startsWith('/api/')) {
@@ -385,6 +465,10 @@ export default {
       if (req.method !== 'POST' || !h['access-control-allow-origin']) return Response.json({ error: 'Origine non autorisée' }, { status: 403, headers: h });
       const r = await stub(env).fetch(`https://do${url.pathname}?origin=${encodeURIComponent(url.origin)}`, { method: 'POST', body: await req.text() });
       return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json', ...h } });
+    }
+    if (url.pathname === '/mail' || url.pathname === '/mail/rules') {
+      // Appelé par le script Gmail (serveurs Google), protégé par la clé propre à l'assistant.
+      return stub(env).fetch(`https://do${url.pathname}`, { method: req.method, headers: { 'x-mail-key': req.headers.get('x-mail-key') || '' }, body: req.method === 'POST' ? await req.text() : undefined });
     }
     if (url.pathname === '/') return new Response('Assistant Life Planner : en ligne ✓', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     return new Response('Not found', { status: 404 });
