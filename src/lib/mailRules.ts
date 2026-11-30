@@ -1,4 +1,5 @@
 import { BILL_SOURCE } from './bills';
+import { APPT_SOURCE } from './appointments';
 // E-mails importants : règles saisies dans l'app (une par ligne), appliquées par l'assistant et par le script Gmail.
 //   anna@exemple.fr   → cet expéditeur
 //   @mutuelle.fr      → tout ce domaine
@@ -40,9 +41,9 @@ export function mailMatches(rules: string[], from: string, subject: string): boo
   return pos.some((r) => hit(r, address, name, subject || ''));
 }
 
-/** Le script à coller dans script.google.com : il regarde ta boîte toutes les 5 minutes et n'envoie que les e-mails importants, factures et devis. */
+/** Le script à coller dans script.google.com : il regarde ta boîte toutes les 5 minutes et n'envoie que les e-mails importants, factures, devis et rendez-vous. */
 export function gmailScript(serverUrl: string, key: string) {
-  return `// Life Planner : alertes Telegram pour tes e-mails importants, factures et devis.
+  return String.raw`// Life Planner : alertes Telegram pour tes e-mails importants, factures, devis et rendez-vous.
 // 1. Colle ce code dans un nouveau projet sur script.google.com
 // 2. Choisis la fonction « installer » puis « Exécuter », et autorise l'accès à Gmail.
 // Tes règles se modifient dans Life Planner → Paramètres → Assistant Telegram.
@@ -57,8 +58,9 @@ function installer() {
 
 function verifierMails() {
   const regles = JSON.parse(UrlFetchApp.fetch(ASSISTANT + '/mail/rules', { headers: { 'x-mail-key': CLE } }).getContentText());
-  if (!regles.active && !regles.bills) return;
+  if (!regles.active && !regles.bills && !regles.appts) return;
   const factureOuDevis = new RegExp(${JSON.stringify(BILL_SOURCE)}, 'i');
+  const rendezVous = new RegExp(${JSON.stringify(APPT_SOURCE)}, 'i');
   const props = PropertiesService.getScriptProperties();
   const vus = JSON.parse(props.getProperty('vus') || '[]');
   for (const fil of GmailApp.search('in:inbox is:unread newer_than:2d', 0, 40)) {
@@ -66,10 +68,11 @@ function verifierMails() {
       const id = m.getId();
       if (!m.isUnread() || vus.indexOf(id) >= 0) continue;
       vus.push(id);
-      const texte = m.getPlainBody().replace(/\s+/g, ' ').slice(0, 800);
+      const texte = m.getPlainBody().replace(/[ \t\r]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1500);
       const imp = regles.active && important(regles.rules, m.getFrom(), m.getSubject());
       const doc = regles.bills && factureOuDevis.test(m.getSubject() + ' ' + texte);
-      if (!imp && !doc) continue;
+      const rdv = regles.appts && (rendezVous.test(m.getFrom() + ' ' + m.getSubject() + ' ' + texte) || important(regles.apptRules || [], m.getFrom(), m.getSubject()));
+      if (!imp && !doc && !rdv) continue;
       UrlFetchApp.fetch(ASSISTANT + '/mail', {
         method: 'post',
         contentType: 'application/json',

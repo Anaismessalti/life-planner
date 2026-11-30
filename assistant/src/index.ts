@@ -6,11 +6,14 @@ import { expandTasks, isClosed } from '../../src/lib/expand';
 import { materializeRecord, patchRecord } from '../../src/lib/sync/stamp';
 import { mailExcluded, mailMatches, parseFrom } from '../../src/lib/mailRules';
 import { billTask, detectBill } from '../../src/lib/bills';
+import { alreadyIn, apptTitle, detectAppointment, findEvent, type Appointment } from '../../src/lib/appointments';
+import { eur, guessCategory, parseAmount, payId } from '../../src/lib/payments';
+import { eveningDone, eveningOptions, MOOD_BUTTONS, type LogLite, type TrackerLite } from './evening';
 import { stampRecord } from '../../src/lib/sync/stamp';
 import { Firestore, lookupUser, refreshIdToken, type FbEnv, type RemoteDoc } from './firestore';
 import { actionPatch, actionReply, planMessages, prefsOf, proactiveMessages, recapText, weekPlan, windowOf, type Action, type AssistantPrefs, type Suggestion } from './plan';
 import { closeMessage, sendMessage, tg, webhookSecret, type Button, type TgEnv } from './telegram';
-import { frDay, localNow } from './time';
+import { frDay, frTime, isoAdd, localNow, toMin } from './time';
 
 export interface Env extends FbEnv, TgEnv {
   ASSISTANT: DurableObjectNamespace<Assistant>;
@@ -20,7 +23,9 @@ export interface Env extends FbEnv, TgEnv {
   OWNER_UID?: string;
 }
 
-const KEEP_TABLES = new Set(['tasks', 'settings', 'daylogs']);
+const KEEP_TABLES = new Set(['tasks', 'settings', 'daylogs', 'trackers', 'budgetCategories']);
+/** Version du miroir : en l'augmentant, l'assistant relit une fois toutes les données (nouvelles tables suivies). */
+const MIRROR_VERSION = 2;
 const ACTIONS: Record<string, Action> = { d: 'done', h: 'hour', t: 'tomorrow' };
 const BUTTONS = (n: number): Button[][] => [
   [
@@ -103,7 +108,10 @@ export class Assistant extends DurableObject<Env> {
     const id = doc.name.split('/').pop()!.split('__').slice(1).join('__');
     const r = doc.record || {};
     let json: string;
-    if (doc.table === 'daylogs') json = JSON.stringify({ id: r.id, date: r.date, essentials: r.essentials, deleted: r.deleted });
+    if (doc.table === 'daylogs')
+      json = JSON.stringify({ id: r.id, date: r.date, essentials: r.essentials, items: (r.items || []).map((i: any) => i.trackerId), mood: r.mood, closedAt: r.closedAt, deleted: r.deleted });
+    else if (doc.table === 'trackers') json = JSON.stringify({ id: r.id, name: r.name, group: r.group, hidden: r.hidden, order: r.order, deleted: r.deleted });
+    else if (doc.table === 'budgetCategories') json = JSON.stringify({ id: r.id, name: r.name, kind: r.kind, order: r.order, deleted: r.deleted });
     else if (doc.table === 'settings') {
       if (id !== 'telegram') return;
       json = JSON.stringify(r);
@@ -127,6 +135,10 @@ export class Assistant extends DurableObject<Env> {
   /** Récupère les changements faits dans l'app (sur n'importe quel appareil) depuis la dernière fois. */
   async pull() {
     const fs = this.fs();
+    if (Number(this.get('mirror') || 1) < MIRROR_VERSION) {
+      this.set('cursor', 0);
+      this.set('mirror', MIRROR_VERSION);
+    }
     const { changed, cursor } = await fs.changesSince(Number(this.get('cursor') || 0));
     const names = changed.filter((c) => KEEP_TABLES.has(c.table) && (c.table !== 'settings' || c.name.endsWith('/settings__telegram'))).map((c) => c.name);
     if (names.length) for (const d of await fs.batchGet([...new Set(names)])) this.store(d);
@@ -200,6 +212,9 @@ export class Assistant extends DurableObject<Env> {
           throw err;
         }
       }
+      const { min } = localNow(nowMs, prefs.tz);
+      const e = toMin(prefs.eveningTime || '21:30');
+      if (prefs.evening && !prefs.paused && min >= e && min <= e + 90 && !isSent(`evening:${today}`) && !eveningDone(this.logLite(today))) await this.sendEvening(chat, today, `evening:${today}`);
       await this.closeFinished(chat);
       this.sql.exec('DELETE FROM sent WHERE at < ?', nowMs - 40 * 864e5);
       this.set('lastTick', nowMs);
@@ -244,7 +259,7 @@ export class Assistant extends DurableObject<Env> {
       if (doc) {
         const cur = doc.record as Task;
         if (cur.deleted) return '🗑 Cette tâche a été supprimée dans le planner.';
-        if (isClosed(cur)) return '✅ Déjà cochée dans le planner.';
+        if (isClosed(cur)) return cur.kind === 'event' ? '✅ Déjà à jour dans ton agenda.' : '✅ Déjà cochée dans le planner.';
         const { patch, reply } = build(cur, prefs, today);
         rec = patchRecord(cur, patch, nowMs).record;
         try {
@@ -312,6 +327,15 @@ export class Assistant extends DurableObject<Env> {
         await closeMessage(this.env, chat, q.message.message_id, `${s.text}\n\n${reply}`).catch(() => {});
         return;
       }
+      if (['j', 'm', 'k', 'c', 'd'].includes(a) && s0) {
+        try {
+          await this.onButton(a, Number(n), Number(i), s0, q, chat);
+        } catch (err: any) {
+          this.set('lastError', `${new Date().toISOString()} bouton : ${err?.message || err}`);
+          await tg(this.env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Oups, le planner ne répond pas. Réessaie dans un instant.', show_alert: true }).catch(() => {});
+        }
+        return;
+      }
       const action = ACTIONS[a];
       if (!s || !action) {
         await tg(this.env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Ce rappel a expiré.' });
@@ -356,6 +380,12 @@ export class Assistant extends DurableObject<Env> {
       await sendMessage(this.env, chat, recapText(this.tasksAround(today), this.log(today), today));
       return;
     }
+    if (/^\/(bilan|soir)/i.test(text)) {
+      await this.pull().catch(() => {});
+      const today = localNow(Date.now(), this.prefs().tz).date;
+      if (!(await this.sendEvening(chat, today, `ask:${Date.now()}`))) await sendMessage(this.env, chat, 'Aucun suivi du journal à te proposer.');
+      return;
+    }
     if (/^\/(semaine|week)/i.test(text)) {
       await this.pull().catch(() => {});
       const prefs = this.prefs();
@@ -366,7 +396,7 @@ export class Assistant extends DurableObject<Env> {
       this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
       return;
     }
-    await sendMessage(this.env, chat, "Je t'écris pour tes récaps et tes rappels. Pour ajouter ou modifier quelque chose, utilise ton Life Planner.\n\n/aujourdhui : le récap de ta journée\n/semaine : le plan des 7 prochains jours");
+    await sendMessage(this.env, chat, "Je t'écris pour tes récaps et tes rappels. Pour ajouter ou modifier quelque chose, utilise ton Life Planner.\n\n/aujourdhui : le récap de ta journée\n/semaine : le plan des 7 prochains jours\n/bilan : le bilan du soir");
   }
 
   // ---------- e-mails importants (script Gmail) ----------
@@ -381,7 +411,7 @@ export class Assistant extends DurableObject<Env> {
   mailRules() {
     const p = this.prefs();
     const on = !!this.chat() && p.mail && !p.paused;
-    return { active: on && p.mailRules.length > 0, rules: p.mailRules, bills: on && p.bills };
+    return { active: on && p.mailRules.length > 0, rules: p.mailRules, bills: on && p.bills, appts: on && p.appts, apptRules: p.apptRules };
   }
   async onBill(chat: number, m: { id?: string; from?: string; subject?: string; link?: string }, bill: ReturnType<typeof detectBill> & {}, today: string) {
     const key = `mail:${m.id}`;
@@ -414,13 +444,90 @@ export class Assistant extends DurableObject<Env> {
     }
     return { sent: true, bill: true };
   }
+  /** Envoie une proposition (créer ou modifier) avec « Ajouter » / « Ignorer », sans doublon pour un même e-mail. */
+  async propose(chat: number, key: string, text: string, data: unknown, addLabel: string | null, link?: string) {
+    if (this.sql.exec('SELECT 1 FROM sent WHERE key = ?', key).toArray().length) return { sent: false };
+    const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, open, text, data) VALUES (?, ?, 0, ?, ?) RETURNING n', key, Date.now(), text, JSON.stringify(data)).one().n;
+    const buttons: any[][] = [];
+    if (addLabel) buttons.push([{ text: addLabel, callback_data: `b:${n}` }, { text: 'Ignorer', callback_data: `i:${n}` }]);
+    if (link) buttons.push([{ text: 'Ouvrir dans Gmail', url: link }]);
+    try {
+      const msg = await sendMessage(this.env, chat, text, buttons.length ? buttons : undefined);
+      this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
+    } catch (err) {
+      this.sql.exec('DELETE FROM sent WHERE n = ?', n);
+      throw err;
+    }
+    return { sent: true };
+  }
+
+  async onAppointment(chat: number, m: { id?: string; from?: string; subject?: string; link?: string }, a: Appointment, today: string) {
+    const link = m.link && /^https:\/\/mail\.google\.com\//.test(m.link) ? m.link : undefined;
+    const key = `mail:${m.id}`;
+    const events = this.sql
+      .exec<{ json: string }>(`SELECT json FROM recs WHERE tbl = 'tasks' AND date >= ? AND json LIKE '%"kind":"event"%'`, isoAdd(today, -1))
+      .toArray()
+      .map((r) => JSON.parse(r.json) as Task);
+    const when = (d?: string, t?: string) => (d ? `${frDay(d, today)}${t ? ` à ${frTime(t)}` : ''}` : 'date inconnue');
+    const quote = `« ${m.subject || '(sans objet)'} »`;
+    if (a.action === 'cancel') {
+      const ev = findEvent(events, a);
+      if (!ev) return this.propose(chat, key, `❌ Rendez-vous annulé : ${a.who}, ${when(a.date, a.time)}.\nIl n'est pas dans ton agenda, rien à faire.\n${quote}`, null, null, link);
+      return this.propose(
+        chat,
+        key,
+        `❌ Rendez-vous annulé : ${a.who}, ${when(a.date, a.time)}.\nDans ton agenda : « ${ev.title} », ${when(ev.date, ev.time)}.\n${quote}`,
+        { op: 'patch', taskId: ev.id, patch: { outcome: 'cancelled' }, reply: `❌ « ${ev.title} » est marqué annulé dans ton agenda.` },
+        '❌ Marquer annulé',
+        link,
+      );
+    }
+    if (a.action === 'change') {
+      const ev = findEvent(events, a);
+      if (ev) {
+        const patch: Partial<Task> = { date: a.date, ...(a.time ? { time: a.time } : {}), ...(a.location ? { location: a.location } : {}) };
+        return this.propose(
+          chat,
+          key,
+          `🔁 Rendez-vous déplacé : ${a.who}\n${when(ev.date, ev.time)} → ${when(a.date, a.time)}${a.location ? `\n📍 ${a.location}` : ''}\n${quote}`,
+          { op: 'patch', taskId: ev.id, patch, reply: `🔁 « ${ev.title} » est déplacé ${when(a.date, a.time)}.` },
+          '🔁 Déplacer dans l’agenda',
+          link,
+        );
+      }
+    }
+    if (alreadyIn(events, a)) return { sent: false, already: true };
+    const ev = {
+      id: `mail-${String(m.id).replace(/[^A-Za-z0-9_-]/g, '')}`,
+      kind: 'event',
+      title: apptTitle(a),
+      priority: 'should',
+      date: a.date,
+      ...(a.time ? { time: a.time } : {}),
+      ...(a.location ? { location: a.location } : {}),
+      description: `${m.subject || ''}${link ? `\n${link}` : ''}`.trim(),
+      subtasks: [],
+      status: 'todo',
+    };
+    return this.propose(
+      chat,
+      key,
+      `📅 ${a.action === 'change' ? 'Nouveau créneau' : 'Rendez-vous repéré'} : ${a.who}, ${when(a.date, a.time)}${a.location ? `\n📍 ${a.location}` : ''}\n${quote}`,
+      { task: ev },
+      '➕ Ajouter à l’agenda',
+      link,
+    );
+  }
+
   async onMail(m: { id?: string; from?: string; subject?: string; snippet?: string; link?: string }) {
     const chat = this.chat();
-    const { active, rules, bills } = this.mailRules();
+    const { active, rules, bills, appts, apptRules } = this.mailRules();
     if (!chat || !m.id || !m.from) return { sent: false };
     const prefs = this.prefs();
     const today = localNow(Date.now(), prefs.tz).date;
     const excluded = mailExcluded(rules, m.from, m.subject || '');
+    const appt = appts && !excluded ? detectAppointment(m.from, m.subject || '', m.snippet || '', today, apptRules) : null;
+    if (appt) return this.onAppointment(chat, m, appt, today);
     const bill = bills && !excluded ? detectBill(m.from, m.subject || '', m.snippet || '', today) : null;
     if (bill) return this.onBill(chat, m, bill, today);
     if (!active || !mailMatches(rules, m.from, m.subject || '')) return { sent: false };
@@ -450,7 +557,11 @@ export class Assistant extends DurableObject<Env> {
       const today = localNow(Date.now(), this.prefs().tz).date;
       return this.changeTask(sug.taskId, Date.now(), () => ({ patch: { date: sug.date }, reply: `📅 « ${sug.title} » est planifiée ${frDay(sug.date, today)}.` }));
     }
-    // b : créer la tâche proposée pour une facture ou un devis (id déterministe : un double appui ne crée pas de doublon).
+    if (data?.op === 'patch') {
+      const patch = { ...data.patch, ...(data.patch.outcome ? { outcomeAt: Date.now() } : {}) };
+      return this.changeTask(data.taskId, Date.now(), () => ({ patch, reply: data.reply }));
+    }
+    // b : créer la tâche ou le rendez-vous proposé (id déterministe : un double appui ne crée pas de doublon).
     const fs = this.fs();
     const t: Task = data.task;
     if (await fs.get('tasks', t.id)) return '✅ Déjà dans ton planner.';
@@ -459,7 +570,8 @@ export class Assistant extends DurableObject<Env> {
     const rec = stampRecord(base, Object.keys(base), now);
     await fs.put('tasks', rec, null);
     this.store({ name: fs.docName('tasks', rec.id), table: 'tasks', record: rec, updateTime: '' });
-    return `✅ Ajouté au planner : « ${t.title} », ${frDay(t.date!, localNow(now, this.prefs().tz).date)}.`;
+    const day = frDay(t.date!, localNow(now, this.prefs().tz).date);
+    return t.kind === 'event' ? `✅ Ajouté à ton agenda : « ${t.title} », ${day}${t.time ? ` à ${frTime(t.time)}` : ''}.` : `✅ Ajouté au planner : « ${t.title} », ${day}.`;
   }
 
   /** « Plus jamais de cet expéditeur » : ajoute une exclusion aux règles, dans les réglages de l'app. */
@@ -482,6 +594,176 @@ export class Assistant extends DurableObject<Env> {
       return `🔕 C'est noté : plus d'alerte pour ${address}. Tu peux changer ça dans les Paramètres.`;
     }
     return 'Réessaie dans un instant.';
+  }
+
+  // ---------- écriture générique d'un enregistrement (comme un appareil de plus) ----------
+  /** `mk` reçoit la version actuelle (ou null) et renvoie le nouvel enregistrement complet, ou null s'il n'y a rien à changer. */
+  async editRecord(table: string, id: string, mk: (cur: any | null, t: number) => any | null): Promise<any | null> {
+    const fs = this.fs();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const doc = await fs.get(table, id);
+      const t = Date.now();
+      const rec = mk(doc ? doc.record : null, t);
+      if (!rec) return doc?.record ?? null;
+      try {
+        await fs.put(table, rec, doc);
+      } catch (err: any) {
+        if (err.status === 400 || err.status === 409 || err.status === 412) continue;
+        throw err;
+      }
+      this.store({ name: fs.docName(table, id), table, record: rec, updateTime: '' });
+      return rec;
+    }
+    throw new Error('Enregistrement modifié pendant l’écriture, réessaie.');
+  }
+  /** Journal d'un jour : même logique que saveLog() dans l'app (une journée nouvelle ne crée que les champs saisis). */
+  changeLog(date: string, fn: (cur: DayLog) => Partial<DayLog>) {
+    return this.editRecord('daylogs', date, (cur, t) => {
+      const live: DayLog = cur && !cur.deleted ? cur : ({ id: date, date, items: [] } as any);
+      const p = fn(live);
+      if (!cur) return materializeRecord({ id: date, date, items: [] } as any, p as any, t);
+      if (cur.deleted) return patchRecord(cur, { items: [], ...p, deleted: undefined } as any, t).record;
+      const r = patchRecord(cur, p as any, t);
+      return r.changed ? r.record : null;
+    });
+  }
+
+  // ---------- bilan du soir ----------
+  logLite(date: string): LogLite | undefined {
+    const r = this.sql.exec<{ json: string }>("SELECT json FROM recs WHERE tbl = 'daylogs' AND id = ?", date).toArray()[0];
+    return r ? JSON.parse(r.json) : undefined;
+  }
+  trackersLite(): TrackerLite[] {
+    return this.sql.exec<{ json: string }>("SELECT json FROM recs WHERE tbl = 'trackers'").toArray().map((r) => JSON.parse(r.json));
+  }
+  eveningKeyboard(n: number, options: string[], checked: string[]) {
+    const names = new Map(this.trackersLite().map((t) => [t.id, t.name]));
+    const rows: Button[][] = [];
+    options.forEach((id, i) => {
+      const b = { text: `${checked.includes(id) ? '✅' : '▫️'} ${names.get(id) || id}`, callback_data: `j:${n}:${i}` };
+      if (i % 2 === 0) rows.push([b]);
+      else rows[rows.length - 1].push(b);
+    });
+    rows.push([{ text: 'Suivant →', callback_data: `k:${n}:0` }]);
+    return rows;
+  }
+  async sendEvening(chat: number, today: string, key: string) {
+    const recent = this.sql
+      .exec<{ json: string }>("SELECT json FROM recs WHERE tbl = 'daylogs' AND date BETWEEN ? AND ?", isoAdd(today, -30), isoAdd(today, -1))
+      .toArray()
+      .map((r) => JSON.parse(r.json) as LogLite);
+    const options = eveningOptions(this.trackersLite(), recent);
+    if (!options.length) return false;
+    const text = "🌙 Bilan de ta journée\nEs-tu sortie ? As-tu vu du monde ? Touche ce que tu as fait aujourd'hui, c'est noté directement dans ton journal.";
+    const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, date, open, text, data) VALUES (?, ?, ?, 0, ?, ?) RETURNING n', key, Date.now(), today, text, JSON.stringify({ date: today, options })).one().n;
+    try {
+      const msg = await sendMessage(this.env, chat, text, this.eveningKeyboard(n, options, this.logLite(today)?.items || []));
+      this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
+    } catch (err) {
+      this.sql.exec('DELETE FROM sent WHERE n = ?', n);
+      throw err;
+    }
+    return true;
+  }
+
+  // ---------- paiements Apple Pay (Raccourci iPhone) ----------
+  payKey(create = false) {
+    let k = this.get('paykey');
+    if (!k && create) {
+      k = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      this.set('paykey', k);
+    }
+    return k;
+  }
+  categories() {
+    return this.sql
+      .exec<{ json: string }>("SELECT json FROM recs WHERE tbl = 'budgetCategories'")
+      .toArray()
+      .map((r) => JSON.parse(r.json) as { id: string; name: string; kind: string; order: number; deleted?: boolean })
+      .filter((c) => !c.deleted)
+      .sort((a, b) => a.order - b.order);
+  }
+  async onPay(body: any) {
+    const amount = parseAmount(body?.amount);
+    const merchant = String(body?.merchant || body?.name || '').trim().slice(0, 80) || 'Paiement';
+    if (!amount) throw new HttpError(400, 'Montant illisible');
+    await this.pull().catch(() => {});
+    const prefs = this.prefs();
+    const now = Date.now();
+    const today = localNow(now, prefs.tz).date;
+    const cats = this.categories();
+    const cat = guessCategory(merchant, cats);
+    const id = payId(merchant, amount, now);
+    const rec = await this.editRecord('expenses', id, (cur, t) => {
+      if (cur) return null;
+      const base = { id, amount, date: today, budgetCategoryId: cat, note: `${merchant} · Apple Pay`, createdAt: t, updatedAt: t };
+      return stampRecord(base as any, Object.keys(base), t);
+    });
+    const catName = cats.find((c) => c.id === rec.budgetCategoryId)?.name || 'Autres';
+    const chat = this.chat();
+    if (chat && prefs.payNotify && !prefs.paused && !this.sql.exec('SELECT 1 FROM sent WHERE key = ?', `pay:${id}`).toArray().length) {
+      const choices = cats.filter((c) => c.kind === 'variable' && c.id !== rec.budgetCategoryId).slice(0, 6);
+      const text = `💳 ${eur(amount)} chez ${merchant}\nAjouté à ton budget : ${catName}.`;
+      const n = this.sql.exec<{ n: number }>('INSERT INTO sent (key, at, open, text, data) VALUES (?, ?, 0, ?, ?) RETURNING n', `pay:${id}`, now, text, JSON.stringify({ expenseId: id, cats: choices.map((c) => c.id), names: choices.map((c) => c.name) })).one().n;
+      const rows: Button[][] = [];
+      choices.forEach((c, i) => {
+        const b = { text: c.name, callback_data: `c:${n}:${i}` };
+        if (i % 3 === 0) rows.push([b]);
+        else rows[rows.length - 1].push(b);
+      });
+      rows.push([{ text: '🗑 Retirer du budget', callback_data: `d:${n}:0` }]);
+      const msg = await sendMessage(this.env, chat, text, rows).catch(() => null);
+      if (msg) this.sql.exec('UPDATE sent SET msg = ? WHERE n = ?', msg.message_id, n);
+    }
+    return { ok: true, amount, merchant, category: catName };
+  }
+
+  // ---------- boutons du bilan du soir et des paiements ----------
+  async onButton(a: string, n: number, i: number, s: { data: string | null; text: string }, q: any, chat: number) {
+    const data = JSON.parse(s.data || '{}');
+    const answer = (text: string) => tg(this.env, 'answerCallbackQuery', { callback_query_id: q.id, text });
+    const edit = (text: string, keyboard?: Button[][]) => tg(this.env, 'editMessageText', { chat_id: chat, message_id: q.message.message_id, text, reply_markup: { inline_keyboard: keyboard || [] } }).catch(() => {});
+    const names = new Map(this.trackersLite().map((t) => [t.id, t.name]));
+    if (a === 'j') {
+      const id = data.options?.[i];
+      if (!id) return answer('Expiré.');
+      const rec = await this.changeLog(data.date, (cur) => (cur.items.some((x) => x.trackerId === id) ? { items: cur.items.filter((x) => x.trackerId !== id) } : { items: [...cur.items, { trackerId: id }] }));
+      const checked = ((rec?.items || []) as { trackerId: string }[]).map((x) => x.trackerId);
+      await answer(checked.includes(id) ? `✅ ${names.get(id)}` : `Retiré : ${names.get(id)}`);
+      await tg(this.env, 'editMessageReplyMarkup', { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: this.eveningKeyboard(n, data.options, checked) } }).catch(() => {});
+      return;
+    }
+    if (a === 'k' || a === 'm') {
+      if (a === 'm') {
+        await this.changeLog(data.date, () => ({ mood: i }));
+        await answer('Noté 🌙');
+      }
+      const doc = await this.fs().get('daylogs', data.date);
+      const log = doc && !doc.record.deleted ? doc.record : { items: [] };
+      if (a === 'k' && !log.mood) {
+        await answer('Et ton humeur ?');
+        await edit('🌙 Et ta journée, comment était-elle ?', [MOOD_BUTTONS.map((b) => ({ text: b.label, callback_data: `m:${n}:${b.value}` }))]);
+        return;
+      }
+      if (a === 'k') await answer('Merci 🌙');
+      const done = (log.items as { trackerId: string }[]).map((x) => names.get(x.trackerId)).filter(Boolean);
+      const mood = MOOD_BUTTONS.find((b) => b.value === log.mood)?.label;
+      await edit(`🌙 Merci ! C'est noté dans ton journal${done.length ? ` : ${done.join(', ')}` : ''}${mood ? ` · humeur ${mood}` : ''}.`);
+      return;
+    }
+    if (a === 'c') {
+      const cat = data.cats?.[i];
+      if (!cat) return answer('Expiré.');
+      await this.editRecord('expenses', data.expenseId, (cur, t) => (cur && !cur.deleted ? patchRecord(cur, { budgetCategoryId: cat }, t).record : null));
+      await answer(`Classé : ${data.names[i]}`);
+      await edit(`${s.text.split('\n')[0]}\nDans ton budget : ${data.names[i]}.`);
+      return;
+    }
+    if (a === 'd') {
+      await this.editRecord('expenses', data.expenseId, (cur, t) => (cur && !cur.deleted ? patchRecord(cur, { deleted: true }, t).record : null));
+      await answer('Retiré du budget');
+      await edit(`${s.text.split('\n')[0]}\n🗑 Retiré de ton budget.`);
+    }
   }
 
   // ---------- API pour l'app ----------
@@ -534,6 +816,7 @@ export class Assistant extends DurableObject<Env> {
       return { ok: true };
     }
     if (path === 'mailkey') return { key: this.mailKey(true) };
+    if (path === 'paykey') return { key: this.payKey(true) };
     if (path === 'unlink') {
       for (const k of ['chat', 'chatName', 'refresh', 'idtoken', 'idexp', 'linkcode']) this.set(k, null);
       this.sql.exec('DELETE FROM sent');
@@ -557,6 +840,11 @@ export class Assistant extends DurableObject<Env> {
           return Response.json(this.mailRules());
         }
         return Response.json(await this.onMail(await req.json()));
+      }
+      if (url.pathname === '/pay') {
+        const k = this.payKey();
+        if (!k || req.headers.get('x-pay-key') !== k) return Response.json({ error: 'Clé invalide' }, { status: 403 });
+        return Response.json(await this.onPay(await req.json().catch(() => ({}))));
       }
       if (url.pathname === '/tick') return Response.json(await this.tick(Number(url.searchParams.get('now')) || undefined));
       if (url.pathname.startsWith('/api/')) {
@@ -594,6 +882,10 @@ export default {
       if (req.method !== 'POST' || !h['access-control-allow-origin']) return Response.json({ error: 'Origine non autorisée' }, { status: 403, headers: h });
       const r = await stub(env).fetch(`https://do${url.pathname}?origin=${encodeURIComponent(url.origin)}`, { method: 'POST', body: await req.text() });
       return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json', ...h } });
+    }
+    if (url.pathname === '/pay' && req.method === 'POST') {
+      // Appelé par le Raccourci iPhone à chaque paiement Apple Pay, protégé par sa clé.
+      return stub(env).fetch('https://do/pay', { method: 'POST', headers: { 'x-pay-key': req.headers.get('x-pay-key') || '' }, body: await req.text() });
     }
     if (url.pathname === '/mail' || url.pathname === '/mail/rules') {
       // Appelé par le script Gmail (serveurs Google), protégé par la clé propre à l'assistant.

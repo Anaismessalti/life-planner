@@ -259,3 +259,99 @@ describe('factures et devis', () => {
     expect(detectBill('Brico <news@brico.fr>', 'Vos travaux', 'Demandez votre devis gratuit ! Se désabonner', today)).toBeNull();
   });
 });
+
+describe('script Gmail exécuté', () => {
+  it('transmet le texte intact (espaces resserrés, lettres conservées) et seulement les e-mails utiles', () => {
+    const sentPayloads: any[] = [];
+    const rules = { active: true, rules: ['@mutuelle.fr'], bills: true, appts: true, apptRules: ['coiffeur'] };
+    const UrlFetchApp = {
+      fetch: (url: string, o: any = {}) => {
+        if (url.endsWith('/mail/rules')) return { getContentText: () => JSON.stringify(rules) };
+        sentPayloads.push(JSON.parse(o.payload));
+        return { getContentText: () => '{}' };
+      },
+    };
+    const props: Record<string, string> = {};
+    const PropertiesService = { getScriptProperties: () => ({ getProperty: (k: string) => props[k] ?? null, setProperty: (k: string, v: string) => (props[k] = v) }) };
+    const mails = [
+      { id: 'a', from: 'Doctolib <no-reply@doctolib.fr>', subject: 'Confirmation de votre rendez-vous', body: 'Votre rendez-vous   est confirmé.\n\n\nAdresse :  3 rue des Lilas' },
+      { id: 'b', from: 'Zara <news@zara.com>', subject: 'Soldes', body: 'Promos' },
+      { id: 'c', from: 'Salon <salon@gmail.com>', subject: 'Votre coiffeur vous attend', body: 'à samedi' },
+    ];
+    const GmailApp = { search: () => mails.map((m) => ({ getId: () => 't' + m.id, getMessages: () => [{ getId: () => m.id, isUnread: () => true, getFrom: () => m.from, getSubject: () => m.subject, getPlainBody: () => m.body }] })) };
+    const ScriptApp = { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() {} }) }) }) };
+    new Function('UrlFetchApp', 'PropertiesService', 'GmailApp', 'ScriptApp', `${gmailScript('https://x.workers.dev', 'k')}; installer();`)(UrlFetchApp, PropertiesService, GmailApp, ScriptApp);
+    expect(sentPayloads.map((p) => p.id)).toEqual(['a', 'c']);
+    expect(sentPayloads[0].snippet).toBe('Votre rendez-vous est confirmé.\nAdresse : 3 rue des Lilas');
+  });
+});
+
+import { detectAppointment, findEvent } from '../src/lib/appointments';
+import { guessCategory, parseAmount } from '../src/lib/payments';
+import { eveningDone, eveningOptions } from '../assistant/src/evening';
+describe('rendez-vous dans les e-mails', () => {
+  const today = '2026-11-30';
+  it('confirmation Doctolib : praticien, date, heure, adresse', () => {
+    const a = detectAppointment(
+      'Doctolib <no-reply@doctolib.fr>',
+      'Confirmation de votre rendez-vous',
+      'Bonjour Anaïs,\nVotre rendez-vous avec Dr Marie Martin est confirmé.\nLundi 14 décembre 2026 à 10:30\nAdresse : 12 rue de la Paix, 75002 Paris\nMédecin généraliste',
+      today,
+    );
+    expect(a).toEqual({ action: 'new', who: 'Dr Marie Martin', date: '2026-12-14', time: '10:30', location: '12 rue de la Paix, 75002 Paris', oldDate: undefined, oldTime: undefined });
+  });
+  it('annulation et modification', () => {
+    const c = detectAppointment('Doctolib <no-reply@doctolib.fr>', 'Annulation de votre rendez-vous', 'Votre rendez-vous du lundi 14 décembre à 10h30 avec Dr Marie Martin a été annulé.', today)!;
+    expect(c).toMatchObject({ action: 'cancel', who: 'Dr Marie Martin', date: '2026-12-14', time: '10:30' });
+    const m = detectAppointment('Doctolib <no-reply@doctolib.fr>', 'Modification de votre rendez-vous', 'Votre rendez-vous avec Dr Marie Martin du 14/12 à 10h30 a été déplacé. Nouveau créneau : mardi 15 décembre à 9h00.', today)!;
+    expect(m).toMatchObject({ action: 'change', date: '2026-12-15', time: '09:00', oldDate: '2026-12-14', oldTime: '10:30' });
+    const events = [task({ kind: 'event', title: 'RDV Dr Marie Martin', date: '2026-12-14', time: '10:30' }), task({ kind: 'event', title: 'Kiné', date: '2026-12-14', time: '18:00' })];
+    expect(findEvent(events, c)?.title).toBe('RDV Dr Marie Martin');
+    expect(findEvent(events, m)?.title).toBe('RDV Dr Marie Martin');
+  });
+  it('expéditeur ajouté dans les réglages (coiffeur)', () => {
+    const a = detectAppointment('Studio 21 <studio21@gmail.com>', 'À samedi !', 'On vous attend le 5 décembre à 14h chez Studio 21.', today, ['studio21@gmail.com']);
+    expect(a).toMatchObject({ action: 'new', date: '2026-12-05', time: '14:00' });
+  });
+  it('pas un rendez-vous', () => {
+    expect(detectAppointment('Doctolib <news@doctolib.fr>', 'Nouveautés', 'Prenez rendez-vous en ligne avec nos praticiens. Se désabonner', today)).toBeNull();
+    expect(detectAppointment('Zara <news@zara.com>', 'Soldes', 'Le 5 décembre', today)).toBeNull();
+  });
+});
+
+describe('Apple Pay', () => {
+  it('montants', () => {
+    expect(parseAmount('12,50 €')).toBe(12.5);
+    expect(parseAmount('€1,234.56')).toBe(1234.56);
+    expect(parseAmount('1 234,56 €')).toBe(1234.56);
+    expect(parseAmount(-7)).toBeNull();
+    expect(parseAmount('abc')).toBeNull();
+  });
+  it('catégorie devinée', () => {
+    expect(guessCategory('MONOPRIX PARIS 11')).toBe('bc-courses');
+    expect(guessCategory('Uber Eats')).toBe('bc-restaurants');
+    expect(guessCategory('RATP')).toBe('bc-transports');
+    expect(guessCategory('Inconnu SARL')).toBe('bc-autres');
+  });
+});
+
+describe('bilan du soir', () => {
+  const trackers = [
+    { id: 'tr-cafe', name: 'Café', group: 'sorties', order: 1 },
+    { id: 'tr-diner', name: 'Dîner', group: 'sorties', order: 2 },
+    { id: 'tr-famille', name: 'Repas de famille', group: 'social', order: 3 },
+    { id: 'tr-sport', name: 'Sport', group: 'moi', order: 4 },
+    { id: 'pr-fajr', name: 'Fajr', group: 'priere', order: 0 },
+    { id: 'tr-old', name: 'Ancien', group: 'sorties', order: 5, hidden: true },
+  ] as any[];
+  it('les suivis les plus cochés, sans la prière ni les suivis masqués', () => {
+    const recent = [{ id: 'a', date: 'a', items: ['tr-sport', 'tr-sport'] }, { id: 'b', date: 'b', items: ['tr-sport', 'tr-diner'] }] as any[];
+    expect(eveningOptions(trackers, recent)).toEqual(['tr-sport', 'tr-diner', 'tr-cafe', 'tr-famille']);
+  });
+  it('pas de question si le journal est déjà rempli', () => {
+    expect(eveningDone(undefined)).toBe(false);
+    expect(eveningDone({ id: 'd', date: 'd', items: ['tr-cafe'] })).toBe(false);
+    expect(eveningDone({ id: 'd', date: 'd', items: ['tr-cafe'], mood: 4 })).toBe(true);
+    expect(eveningDone({ id: 'd', date: 'd', closedAt: 1 })).toBe(true);
+  });
+});

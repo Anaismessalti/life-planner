@@ -179,7 +179,7 @@ ok('Ancien bouton « Dans 1 h » sur une tâche cochée : rien n’est relancé'
 // E-mails importants : règles dans l'app, vrai script Gmail exécuté avec une fausse boîte de réception
 await page.goto(BASE + '#/settings');
 await page.getByTestId('tg-linked').waitFor({ timeout: 15000 });
-await page.getByRole('switch', { name: 'Alertes pour les e-mails importants' }).click();
+await page.getByRole('switch', { name: 'E-mails : importants, factures, rendez-vous' }).click();
 await page.getByTestId('tg-mail-rules').fill('@mutuelle.fr\nimpôts');
 await page.getByTestId('tg-mail-rules').blur();
 await page.getByTestId('tg-mail-script').click();

@@ -671,6 +671,12 @@ function TelegramCard() {
                 <input type="time" className="input py-2" value={p.middayTime} onChange={(e) => save({ middayTime: e.target.value || '13:00' })} data-testid="tg-midday-time" />
               </Field>
             )}
+            <Toggle checked={p.evening} onChange={(v) => save({ evening: v })} label="Bilan du soir (sorties, proches, humeur)" />
+            {p.evening && (
+              <Field label="Heure du bilan" hint="Tes suivis du journal les plus cochés, à cocher depuis Telegram. Rien ne t'est demandé si tu as déjà rempli ta journée dans l'app.">
+                <input type="time" className="input py-2" value={p.eveningTime} onChange={(e) => save({ eveningTime: e.target.value || '21:30' })} data-testid="tg-evening-time" />
+              </Field>
+            )}
             <Field label="Rappel des rendez-vous" hint="Un rendez-vous peut avoir son propre délai (champ « Rappel »). Un rendez-vous décalé ou annulé est pris en compte.">
               <select className="input py-2 text-sm" value={p.eventsBefore} onChange={(e) => save({ eventsBefore: Number(e.target.value) })}>
                 <option value={0}>À l'heure</option>
@@ -683,6 +689,7 @@ function TelegramCard() {
             </Field>
           </div>
           <MailAlerts p={p} save={save} />
+          <ApplePay p={p} save={save} />
           {status?.lastError && <p className="text-xs text-red-600">Dernier souci côté assistant : {status.lastError}</p>}
           <p className="text-xs text-soft">
             Tâches : rappel envoyé si la tâche a une heure et un « Rappel » (ou si elle est « à faire absolument »). Une tâche déjà cochée ici n'est pas relancée.
@@ -728,11 +735,24 @@ function MailAlerts({ p, save }: { p: AssistantPrefs; save: (x: Partial<Assistan
   };
   return (
     <div className="space-y-2 border-t border-line/70 pt-2" data-testid="tg-mail">
-      <Toggle checked={p.mail} onChange={(v) => save({ mail: v })} label="Alertes pour les e-mails importants" />
+      <Toggle checked={p.mail} onChange={(v) => save({ mail: v })} label="E-mails : importants, factures, rendez-vous" />
       {p.mail && (
         <>
           <Toggle checked={p.bills} onChange={(v) => save({ bills: v })} label="Repérer les factures et devis (tâche proposée)" />
-          <Field label="Ce qui est important" hint="Un par ligne : une adresse (anna@exemple.fr), un domaine (@mutuelle.fr) ou un mot de l'objet (impôts). Mets « - » devant pour exclure.">
+          <Toggle checked={p.appts} onChange={(v) => save({ appts: v })} label="Repérer les rendez-vous (Doctolib…) : ajout, annulation, déplacement" />
+          {p.appts && (
+            <Field label="Autres expéditeurs de rendez-vous" hint="Doctolib, Maiia, Keldoc, Planity, Treatwell, Calendly… sont reconnus d'office. Ajoute ton coiffeur, ton administration : une adresse, un @domaine ou un mot par ligne.">
+              <textarea
+                className="input min-h-[64px] text-sm"
+                defaultValue={p.apptRules.join('\n')}
+                key={p.apptRules.join('|')}
+                placeholder={'studio21@gmail.com\n@prefecture.gouv.fr'}
+                onBlur={(e) => save({ apptRules: cleanRules(e.target.value) })}
+                data-testid="tg-appt-rules"
+              />
+            </Field>
+          )}
+          <Field label="E-mails importants" hint="Un par ligne : une adresse (anna@exemple.fr), un domaine (@mutuelle.fr) ou un mot de l'objet (impôts). Mets « - » devant pour exclure.">
             <textarea
               className="input min-h-[96px] text-sm"
               value={text}
@@ -753,6 +773,60 @@ function MailAlerts({ p, save }: { p: AssistantPrefs; save: (x: Partial<Assistan
           {err && <p className="text-sm text-red-600">{err}</p>}
         </>
       )}
+    </div>
+  );
+}
+
+/** Paiements Apple Pay : un Raccourci iPhone envoie chaque paiement au budget. */
+function ApplePay({ p, save }: { p: AssistantPrefs; save: (x: Partial<AssistantPrefs>) => unknown }) {
+  const [key, setKey] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const url = p.serverUrl ? `${cleanUrl(p.serverUrl)}/pay` : '';
+  const show = async () => {
+    setErr('');
+    try {
+      setKey((await callAssistant<{ key: string }>(p.serverUrl, 'paykey')).key);
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+  const copy = (v: string, what: string) => navigator.clipboard?.writeText(v).then(() => toast(`${what} copiée`), () => {});
+  return (
+    <div className="space-y-2 border-t border-line/70 pt-2" data-testid="tg-pay">
+      <p className="label">Paiements Apple Pay</p>
+      <Toggle checked={p.payNotify} onChange={(v) => save({ payNotify: v })} label="Message Telegram à chaque paiement (pour changer la catégorie)" />
+      {!key ? (
+        <button className="btn-soft w-full" onClick={show} data-testid="tg-pay-setup">
+          Préparer le Raccourci iPhone
+        </button>
+      ) : (
+        <div className="space-y-2 rounded-xl bg-blush/50 p-3 text-xs leading-relaxed text-ink/80">
+          <p>
+            <strong>Une seule fois, dans l'app Raccourcis :</strong> Automatisation → <strong>+</strong> → <strong>Transaction</strong> → choisis ta ou tes cartes → « Exécuter immédiatement » →{' '}
+            <strong>Nouveau raccourci vide</strong>, puis ajoute l'action <strong>Obtenir le contenu de l'URL</strong> :
+          </p>
+          <ul className="list-disc space-y-1 pl-4">
+            <li>
+              URL :{' '}
+              <button className="underline" onClick={() => copy(url, 'Adresse')} data-testid="tg-pay-url">
+                {url}
+              </button>
+            </li>
+            <li>Méthode : POST ; Corps de requête : JSON</li>
+            <li>
+              En-tête <code>x-pay-key</code> :{' '}
+              <button className="break-all underline" onClick={() => copy(key, 'Clé')} data-testid="tg-pay-key">
+                {key}
+              </button>
+            </li>
+            <li>
+              Champs JSON : <code>amount</code> → variable « Montant », <code>merchant</code> → « Marchand »
+            </li>
+          </ul>
+          <p>Chaque paiement est ajouté à ton budget du jour, avec une catégorie devinée d'après le marchand. Touche l'adresse ou la clé pour la copier ; garde la clé pour toi.</p>
+        </div>
+      )}
+      {err && <p className="text-sm text-red-600">{err}</p>}
     </div>
   );
 }

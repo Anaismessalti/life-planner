@@ -25,6 +25,15 @@ export interface AssistantPrefs {
   /** Point de mi-journée : ce qui reste, créneaux libres, tâches à caser. */
   midday: boolean;
   middayTime: string;
+  /** Rendez-vous repérés dans Gmail (Doctolib…) : ajout, annulation, déplacement. */
+  appts: boolean;
+  /** Expéditeurs ou mots-clés de rendez-vous en plus des plateformes connues (coiffeur, administration…). */
+  apptRules: string[];
+  /** Bilan du soir sur Telegram (suivis du journal et humeur), sauf si déjà rempli dans l'app. */
+  evening: boolean;
+  eveningTime: string;
+  /** Message Telegram à chaque paiement Apple Pay reçu du Raccourci. */
+  payNotify: boolean;
 }
-export const DEFAULT_ASSISTANT_PREFS: AssistantPrefs = { recap: true, recapTime: '08:00', paused: false, eventsBefore: 30, tz: 'Europe/Paris', mail: false, mailRules: [], bills: true, weekly: true, weeklyTime: '19:00', midday: true, middayTime: '13:00' };
+export const DEFAULT_ASSISTANT_PREFS: AssistantPrefs = { recap: true, recapTime: '08:00', paused: false, eventsBefore: 30, tz: 'Europe/Paris', mail: false, mailRules: [], bills: true, weekly: true, weeklyTime: '19:00', midday: true, middayTime: '13:00', appts: true, apptRules: [], evening: true, eveningTime: '21:30', payNotify: true };
 export const assistantPrefsOf = (v: unknown): AssistantPrefs => ({ ...DEFAULT_ASSISTANT_PREFS, ...((v && typeof v === 'object' ? v : {}) as Partial<AssistantPrefs>) });
