@@ -2,6 +2,7 @@
 import { Check, Star } from 'lucide-react';
 import { useState } from 'react';
 import type { DayLog, ISODate } from '../db/types';
+import { PrioIcon } from './PrioIcon';
 import { PRIORITY_SHORT, isOpen, type TaskView } from '../lib/tasks';
 import { saveLog } from '../pages/Journal';
 import type { DayCtx } from './DayViews';
@@ -108,7 +109,7 @@ function EssentialsPicker({ today, log, candidates, onClose }: { today: ISODate;
                 <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${on ? 'border-plum bg-plum text-onaccent' : 'border-mauve'}`}>{on && <Star size={12} fill="currentColor" />}</span>
                 <span className="min-w-0 flex-1 truncate">{t.title}</span>
                 <span className="prio-pill shrink-0 text-[11px]">
-                  <span className="prio-dot" />
+                  <PrioIcon p={t.priority} size={11} />
                   {PRIORITY_SHORT[t.priority]}
                 </span>
               </button>

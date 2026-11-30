@@ -9,9 +9,9 @@ export type TaskView = Task & { virtual?: boolean };
 export const PRIORITY_LABEL: Record<Priority, string> = {
   must: 'À faire absolument',
   should: 'À faire rapidement',
-  could: 'Sans urgence',
+  could: 'Peut attendre',
 };
-export const PRIORITY_SHORT: Record<Priority, string> = { must: 'Absolument', should: 'Rapidement', could: 'Sans urgence' };
+export const PRIORITY_SHORT: Record<Priority, string> = { must: 'Absolument', should: 'Rapidement', could: 'Peut attendre' };
 
 /** Terminée, ou close autrement (annulée, plus nécessaire…) : ne se reporte plus et ne compte plus comme « à faire ». */
 export const isClosed = (t: Task) => t.status === 'done' || !!t.outcome;

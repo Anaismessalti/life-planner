@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Category } from '../db/types';
 import { addDays, diffDays, fmt, relativeDay } from '../lib/dates';
 import { OUTCOME_LABEL, reschedule, setOutcome, undoReschedule } from '../lib/agenda';
+import { PrioIcon } from './PrioIcon';
 import { PRIORITY_SHORT, isStuck, isMultiDay, stayDay, isPostponed, needsOutcome, postponeCount, setDone, toggleSubtask, type TaskView } from '../lib/tasks';
 import { MoveSheet } from './MoveSheet';
 import { openEditor } from '../lib/ui-store';
@@ -118,7 +119,7 @@ export function TaskItem({
             {t.outcome && <span className="font-medium text-plum" data-testid="outcome">{OUTCOME_LABEL[t.outcome]}</span>}
             {!isEvent && !closedOther && !done && !inGroup && (
               <span className="prio-pill" data-testid="prio-pill">
-                <span className="prio-dot" />
+                <PrioIcon p={t.priority} size={11} />
                 {PRIORITY_SHORT[t.priority]}
               </span>
             )}

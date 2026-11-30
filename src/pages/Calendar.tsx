@@ -373,7 +373,7 @@ function InboxView({ all, ctx }: { all: Task[]; ctx: DayCtx }) {
     .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || PRIO[a.priority] - PRIO[b.priority] || b.createdAt - a.createdAt);
   return (
     <div className="space-y-3">
-      <p className="text-sm text-soft">Ce qui n'a pas de date, et ce qui était « sans urgence » et n'a pas été fait. Rien ne s'y accumule dans ta journée : tu choisis quand.</p>
+      <p className="text-sm text-soft">Ce qui n'a pas de date, et ce qui « peut attendre » et n'a pas été fait. Rien ne s'y accumule dans ta journée : tu choisis quand.</p>
       {!items.length && <Empty icon={<Inbox size={20} />}>Rien en attente.</Empty>}
       {items.map((t) => (
         <div key={t.id} className="space-y-1.5">

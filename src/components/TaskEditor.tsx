@@ -7,6 +7,7 @@ import { useCategories, useProjects } from '../lib/hooks';
 import { parseQuick } from '../lib/parse';
 import { describeRecurrence, occurrences } from '../lib/recurrence';
 import { OUTCOME_LABEL, journalAfterEdit, outcomeAfterMove, setOutcome } from '../lib/agenda';
+import { PrioIcon } from './PrioIcon';
 import { PRIORITY_LABEL, deleteTask, editSeriesFrom, isClosed, materialize, type TaskView } from '../lib/tasks';
 import { closeEditor } from '../lib/ui-store';
 import { Icon } from '../lib/icons';
@@ -268,7 +269,7 @@ export function TaskEditor({ task, defaults }: { task?: TaskView; defaults?: Par
           <div className="flex flex-wrap gap-2">
             {(Object.keys(PRIORITY_LABEL) as Priority[]).map((p) => (
               <button type="button" key={p} className={`prio-${p} chip ${f.priority === p ? 'chip-prio-on' : ''}`} onClick={() => set({ priority: p })} data-testid={`editor-prio-${p}`}>
-                <span className="prio-dot" style={f.priority === p ? { background: 'currentColor' } : undefined} />
+                <PrioIcon p={p} size={13} />
                 {PRIORITY_LABEL[p]}
               </button>
             ))}
