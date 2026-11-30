@@ -81,7 +81,12 @@ export function MonthPicker({ value, onChange, placeholder = 'Choisir un mois', 
   return (
     <div className="space-y-2" data-testid={testid}>
       <div className="flex gap-2">
-        <button type="button" className={`input flex-1 text-left ${valid ? '' : 'text-soft'}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} data-testid={testid ? `${testid}-toggle` : undefined}>
+        <button type="button" className={`input flex-1 text-left ${valid ? '' : 'text-soft'}`} onClick={() => {
+            // La grille s'ouvre sur l'année du mois choisi (chargé après coup dans une fiche existante) : sinon
+            // « avril » d'un projet de mars 2027 tombait en avril de l'année en cours.
+            if (!open) setYear(valid ? Number(value!.slice(0, 4)) : nowY);
+            setOpen((o) => !o);
+          }} aria-expanded={open} data-testid={testid ? `${testid}-toggle` : undefined}>
           {label}
         </button>
         {valid && (
