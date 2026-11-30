@@ -42,7 +42,7 @@ export function mailMatches(rules: string[], from: string, subject: string): boo
 
 /** Le script à coller dans script.google.com : il regarde ta boîte toutes les 5 minutes et n'envoie que les e-mails importants, factures et devis. */
 export function gmailScript(serverUrl: string, key: string) {
-  return `// Life Planner : alertes Telegram pour tes e-mails importants, factures et devis.
+  return String.raw`// Life Planner : alertes Telegram pour tes e-mails importants, factures et devis.
 // 1. Colle ce code dans un nouveau projet sur script.google.com
 // 2. Choisis la fonction « installer » puis « Exécuter », et autorise l'accès à Gmail.
 // Tes règles se modifient dans Life Planner → Paramètres → Assistant Telegram.
@@ -66,7 +66,7 @@ function verifierMails() {
       const id = m.getId();
       if (!m.isUnread() || vus.indexOf(id) >= 0) continue;
       vus.push(id);
-      const texte = m.getPlainBody().replace(/\s+/g, ' ').slice(0, 800);
+      const texte = m.getPlainBody().replace(/\s+/g, ' ').trim().slice(0, 800);
       const imp = regles.active && important(regles.rules, m.getFrom(), m.getSubject());
       const doc = regles.bills && factureOuDevis.test(m.getSubject() + ' ' + texte);
       if (!imp && !doc) continue;

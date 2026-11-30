@@ -259,3 +259,28 @@ describe('factures et devis', () => {
     expect(detectBill('Brico <news@brico.fr>', 'Vos travaux', 'Demandez votre devis gratuit ! Se désabonner', today)).toBeNull();
   });
 });
+
+describe('script Gmail exécuté', () => {
+  it('transmet le texte intact et seulement les e-mails utiles', () => {
+    const sent: any[] = [];
+    const rules = { active: true, rules: ['@mutuelle.fr'], bills: true };
+    const UrlFetchApp = {
+      fetch: (url: string, o: any = {}) => {
+        if (url.endsWith('/mail/rules')) return { getContentText: () => JSON.stringify(rules) };
+        sent.push(JSON.parse(o.payload));
+        return { getContentText: () => '{}' };
+      },
+    };
+    const props: Record<string, string> = {};
+    const PropertiesService = { getScriptProperties: () => ({ getProperty: (k: string) => props[k] ?? null, setProperty: (k: string, v: string) => (props[k] = v) }) };
+    const mails = [
+      { id: 'a', from: 'Ma Mutuelle <contact@mutuelle.fr>', subject: 'Vos remboursements', body: 'Bonjour,\n\nvos soins   sont remboursés.' },
+      { id: 'b', from: 'Zara <news@zara.com>', subject: 'Soldes', body: 'Promos' },
+    ];
+    const GmailApp = { search: () => mails.map((m) => ({ getId: () => 't' + m.id, getMessages: () => [{ getId: () => m.id, isUnread: () => true, getFrom: () => m.from, getSubject: () => m.subject, getPlainBody: () => m.body }] })) };
+    const ScriptApp = { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() {} }) }) }) };
+    new Function('UrlFetchApp', 'PropertiesService', 'GmailApp', 'ScriptApp', `${gmailScript('https://x.workers.dev', 'k')}; installer();`)(UrlFetchApp, PropertiesService, GmailApp, ScriptApp);
+    expect(sent.map((p) => p.id)).toEqual(['a']);
+    expect(sent[0].snippet).toBe('Bonjour, vos soins sont remboursés.');
+  });
+});
