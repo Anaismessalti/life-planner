@@ -1,3 +1,4 @@
+import BrandMark from '../components/BrandMark';
 import { FORMS, formOf } from '../lib/lifeforms';
 import type { TrackerForm } from '../db/types';
 import { GROUP_LABEL, GROUP_ORDER } from '../lib/journal';
@@ -117,7 +118,10 @@ export function SettingsPage() {
             </ConfirmButton>
             <p className="text-xs text-soft">Pense à faire une sauvegarde avant. Les données déjà synchronisées restent sur ton compte Firebase.</p>
           </Card>
-          <p className="text-center text-xs text-soft">Life Planner · version {__APP_VERSION__}</p>
+          <div className="flex flex-col items-center gap-1 pb-2 text-soft">
+            <BrandMark className="h-14 w-14 text-plum" />
+            <p className="text-center text-xs">Plan &amp; Bloom · version {__APP_VERSION__}</p>
+          </div>
         </div>
       </div>
     </div>
@@ -280,7 +284,7 @@ function NotificationsCard() {
           {standalone ? 'Ce navigateur ne gère pas les notifications.' : "Sur iPhone et iPad, les notifications ne sont possibles qu'une fois l'app ajoutée à l'écran d'accueil (iOS 16.4 ou plus)."}
         </p>
       ) : perm === 'denied' ? (
-        <p className="text-sm text-soft">Les notifications sont bloquées pour cette app. Sur iPhone : Réglages › Notifications › Life Planner › Autoriser les notifications, puis rouvre l'app.</p>
+        <p className="text-sm text-soft">Les notifications sont bloquées pour cette app. Sur iPhone : Réglages › Notifications › Plan &amp; Bloom › Autoriser les notifications, puis rouvre l'app.</p>
       ) : perm !== 'granted' ? (
         <button className="btn-primary" onClick={enable}>
           <Bell size={16} /> Activer les notifications
