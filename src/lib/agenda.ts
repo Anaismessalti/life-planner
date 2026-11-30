@@ -56,6 +56,22 @@ export async function moveJournalWithEvent(t: Task, fromDate: string | undefined
 }
 
 /**
+ * Après une modification dans la fiche (date, fin de séjour ou issue) : le journal suit exactement les jours
+ * du rendez-vous s'il a eu lieu, et plus aucune trace ne reste aux anciennes dates.
+ */
+export async function journalAfterEdit(before: Task, after: Task) {
+  if (after.kind !== 'event') return;
+  const keep = new Set(after.outcome === 'happened' && after.date ? spanDays(after) : []);
+  if (before.date) await dropFromJournal(before, spanDays(before).filter((d) => !keep.has(d)));
+  if (after.date) await syncJournal(after);
+}
+
+/** Issue à effacer quand un rendez-vous change de date : il est à confirmer à sa nouvelle date (sauf « a eu lieu » corrigé dans le passé). */
+export function outcomeAfterMove(t: Pick<Task, 'kind' | 'outcome'>, date: string | undefined, today: string): boolean {
+  return t.kind === 'event' && !!t.outcome && !!date && (date > today || t.outcome !== 'happened');
+}
+
+/**
  * Déplacer un rendez-vous ou une tâche à une autre date (et heure).
  * La date prévue au départ est gardée : les statistiques ne le comptent jamais deux fois.
  * Un rendez-vous déplacé dans le futur n'a pas encore eu lieu : son issue est effacée.
@@ -72,7 +88,9 @@ export async function reschedule(t: TaskView, date: string | undefined, time: st
     const prev = t.postponeCount ?? (t.postponeHistory?.length || 0);
     patch.postponeCount = date > fromDate ? prev + 1 : prev;
   }
-  if (t.kind === 'event' && t.outcome && date && date > today) {
+  // Un rendez-vous déplacé est à confirmer à sa nouvelle date. Seul « a eu lieu » reste quand on corrige
+  // la date d'un rendez-vous passé (nouvelle date aujourd'hui ou avant) : annulé / pas pu y aller ne suivent pas.
+  if (outcomeAfterMove(t, date, today)) {
     patch.outcome = undefined;
     patch.outcomeAt = undefined;
   }
@@ -102,9 +120,10 @@ export async function undoReschedule(before: TaskView) {
   });
   const restored = (await db.tasks.get(before.id))!;
   if (restored.kind === 'event') {
-    if (after.date && after.date !== restored.date) {
-      const log = await db.daylogs.get(after.date);
-      if (log?.items.some((i) => i.fromEvent === before.id)) await saveLog(after.date, (cur) => ({ items: cur.items.filter((i) => i.fromEvent !== before.id) }));
+    // Tous les jours de la position annulée (chaque jour d'un séjour), pas seulement le premier.
+    if (after.date && (after.date !== restored.date || after.endDate !== restored.endDate)) {
+      const keep = new Set(restored.date && restored.outcome === 'happened' ? spanDays(restored) : []);
+      await dropFromJournal(after, spanDays(after).filter((d) => !keep.has(d)));
     }
     if (restored.outcome === 'happened') await setOutcome(restored, 'happened');
   }

@@ -2,8 +2,8 @@ import { CalendarClock, CalendarPlus, Check, ChevronDown, Clock, FolderHeart, Hi
 import { useState } from 'react';
 import type { Category } from '../db/types';
 import { diffDays, fmt, relativeDay } from '../lib/dates';
-import { OUTCOME_LABEL, setOutcome } from '../lib/agenda';
-import { PRIORITY_SHORT, STUCK_AFTER, isMultiDay, stayDay, isPostponed, moveTask, needsOutcome, postponeCount, setDone, toggleSubtask, type TaskView } from '../lib/tasks';
+import { OUTCOME_LABEL, reschedule, setOutcome, undoReschedule } from '../lib/agenda';
+import { PRIORITY_SHORT, STUCK_AFTER, isMultiDay, stayDay, isPostponed, needsOutcome, postponeCount, setDone, toggleSubtask, type TaskView } from '../lib/tasks';
 import { MoveSheet } from './MoveSheet';
 import { openEditor } from '../lib/ui-store';
 import { toast } from './ui';
@@ -207,8 +207,9 @@ export function TaskItem({
                 className="chip min-h-[34px] py-1 text-xs"
                 onClick={async (e) => {
                   e.stopPropagation();
-                  await moveTask(t, undefined);
-                  toast('Rangée dans « Plus tard »', { label: 'Annuler', run: () => moveTask({ ...t, virtual: false }, t.date) });
+                  const before = { ...t };
+                  await reschedule(t, undefined, undefined, today);
+                  toast('Rangée dans « Plus tard »', { label: 'Annuler', run: () => undoReschedule(before) });
                 }}
               >
                 Plus tard

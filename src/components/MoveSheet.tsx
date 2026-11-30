@@ -23,7 +23,8 @@ export function MoveSheet({ t, today, onClose }: { t: TaskView; today: string; o
   const [date, setDate] = useState<string>(t.date && t.date >= today ? t.date : addDays(today, 1));
   const [time, setTime] = useState<string>(t.time || '');
   const changed = date !== t.date || (isEvent && (time || undefined) !== t.time);
-  const save = async (d: string | undefined = date) => {
+  // Date explicite : « Plus tard » passe undefined, qui ne doit pas être remplacé par la date affichée.
+  const save = async (d: string | undefined) => {
     const before = { ...t };
     await reschedule(t, d, isEvent ? time || undefined : t.time, today);
     onClose();
@@ -38,7 +39,7 @@ export function MoveSheet({ t, today, onClose }: { t: TaskView; today: string; o
       onClose={onClose}
       title={t.date ? (isEvent ? 'Déplacer le rendez-vous' : 'Déplacer la tâche') : 'Choisir une date'}
       footer={
-        <button className="btn-primary w-full" disabled={!date || !changed} onClick={() => save()} data-testid="move-save">
+        <button className="btn-primary w-full" disabled={!date || !changed} onClick={() => save(date)} data-testid="move-save">
           <CalendarDays size={16} />
           {date ? `${t.date ? 'Déplacer' : 'Prévoir'} au ${fmt(date, 'EEEE d MMMM')}${isEvent && time ? ` à ${time}` : ''}` : 'Choisis une date'}
         </button>

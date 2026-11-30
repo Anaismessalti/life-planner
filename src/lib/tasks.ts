@@ -152,8 +152,10 @@ export async function toggleSubtask(t: TaskView, subId: string) {
 }
 
 export async function moveTask(t: TaskView, date: ISODate | undefined) {
-  if (t.virtual) return materialize(t, { date });
-  return update<Task>('tasks', t.id, { date });
+  // Rangée dans « Plus tard » : ni date ni heure (une heure seule n'a pas de sens).
+  const patch: Partial<Task> = date ? { date } : { date: undefined, time: undefined };
+  if (t.virtual) return materialize(t, patch);
+  return update<Task>('tasks', t.id, patch);
 }
 
 export async function deleteTask(t: TaskView) {
