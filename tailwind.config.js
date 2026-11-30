@@ -23,9 +23,12 @@ export default {
         sageink: 'rgb(var(--c-sageink) / <alpha-value>)',
         sagetint: 'rgb(var(--c-sagetint) / <alpha-value>)',
         onaccent: 'rgb(var(--c-onaccent) / <alpha-value>)',
+        bar: 'rgb(var(--c-bar) / <alpha-value>)',
+        onbar: 'rgb(var(--c-onbar) / <alpha-value>)',
+        onbarsoft: 'rgb(var(--c-onbar-soft) / <alpha-value>)',
       },
       fontFamily: {
-        serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+        serif: ['"DM Serif Display"', 'Georgia', 'serif'],
         sans: ['"DM Sans"', 'system-ui', '-apple-system', 'sans-serif'],
       },
       borderRadius: { xl2: '1.25rem' },

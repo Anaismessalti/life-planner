@@ -12,8 +12,8 @@
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
-    "@fontsource/cormorant-garamond": "^5.3.0",
     "@fontsource/dm-sans": "^5.3.0",
+    "@fontsource/dm-serif-display": "^5.3.0",
     "adhan": "4.4.3",
     "date-fns": "^4.4.0",
     "dexie": "^4.4.7",

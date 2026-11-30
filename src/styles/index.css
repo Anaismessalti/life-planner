@@ -2,49 +2,57 @@
 @tailwind components;
 @tailwind utilities;
 
+/* DA « Bordeaux » (30/11/2026) : vin profond, ivoire, filets de fleurs rose poudré, velours côtelé.
+   Deux ambiances : Ivoire (clair, page crème et encre bordeaux) et Velours (sombre, tout en bordeaux).
+   Contrastes vérifiés WCAG : texte ≥ 6:1 partout, titres ≥ 11:1. */
 :root {
-  /* Palette « Prune & Sakura » (29/11/2026) : crème + chocolat + framboise profonde, sauge et lilas en face. */
-  --c-rasp: 155 44 110;   /* #9B2C6E accent principal (blanc dessus 7:1) */
-  --c-plum: 126 34 89;    /* #7E2259 titres (8,4:1 sur crème) */
-  --c-mauve: 198 154 198; /* #C69AC6 lilas */
-  --c-blush: 251 233 239; /* #FBE9EF teinte rose des boutons doux */
-  --c-cream: 244 243 235; /* #F4F3EB fond crème */
-  --c-ink: 68 48 37;      /* #443025 chocolat, texte (11:1) */
-  --c-soft: 127 88 54;    /* #7F5836 aloewood, texte secondaire (5,6:1) */
-  --c-card: 255 255 255;
-  --c-line: 217 207 194;  /* #D9CFC2 filet visible */
-  --c-sunk: 239 231 218;  /* #EFE7DA zones enfoncées (onglets) */
-  --c-hero: 68 48 37;     /* bloc sombre chocolat, un par écran */
-  --c-onhero: 244 243 235;
-  --c-misty: 242 207 202; /* #F2CFCA rose brumeux */
-  --c-sakura: 236 156 157;/* #EC9C9D */
+  --c-rasp: 122 22 49;    /* #7A1631 bordeaux, accent (ivoire dessus 10:1) */
+  --c-plum: 92 15 36;     /* #5C0F24 titres (11,8:1 sur ivoire) */
+  --c-mauve: 185 123 134; /* #B97B86 rose des filets fleuris */
+  --c-blush: 243 223 218; /* #F3DFDA rose poudré des boutons doux */
+  --c-cream: 246 238 227; /* #F6EEE3 fond ivoire */
+  --c-ink: 48 10 20;      /* #300A14 encre vin (15:1) */
+  --c-soft: 122 74 80;    /* #7A4A50 texte secondaire (6,2:1) */
+  --c-card: 255 251 245;  /* #FFFBF5 papier */
+  --c-line: 228 212 199;  /* #E4D4C7 filet */
+  --c-sunk: 237 224 210;  /* #EDE0D2 zones enfoncées (onglets) */
+  --c-hero: 79 10 26;     /* #4F0A1A bloc velours fleuri, un par écran */
+  --c-onhero: 243 227 207;/* #F3E3CF ivoire (12:1) */
+  --c-misty: 236 204 198; /* #ECCCC6 */
+  --c-sakura: 201 138 144;/* #C98A90 */
   --c-sage: 148 167 96;   /* #94A760 fait, payé */
-  --c-sageink: 79 94 42;  /* #4F5E2A texte sauge (6,4:1) */
+  --c-sageink: 79 94 42;  /* #4F5E2A (6,9:1) */
   --c-sagetint: 230 235 214;
-  --c-onaccent: 255 255 255;
-  --c-shadow: 68 48 37;
+  --c-onaccent: 255 248 239;
+  --c-shadow: 48 10 20;
+  --c-bar: 79 10 26;      /* barre d'onglets velours */
+  --c-onbar: 243 227 207;
+  --c-onbar-soft: 217 179 172;
   color-scheme: light;
 }
 .dark {
-  --c-rasp: 241 163 195;  /* #F1A3C3 : le « + » lisible, icône foncée dessus */
-  --c-plum: 233 184 211;
-  --c-mauve: 217 179 217;
-  --c-blush: 62 36 50;
-  --c-cream: 31 20 24;    /* #1F1418 */
-  --c-ink: 244 243 235;
-  --c-soft: 205 182 174;
-  --c-card: 43 30 36;     /* #2B1E24 */
-  --c-line: 58 42 49;
-  --c-sunk: 37 25 30;
-  --c-hero: 242 207 202;  /* en sombre, le bloc héros devient rose brumeux */
-  --c-onhero: 42 20 32;
-  --c-misty: 242 207 202;
-  --c-sakura: 236 156 157;
+  --c-rasp: 233 169 178;  /* #E9A9B2 rose : texte vin foncé dessus (9,5:1) */
+  --c-plum: 245 211 196;  /* #F5D3C4 titres pêche ivoire */
+  --c-mauve: 212 160 172;
+  --c-blush: 84 22 39;    /* #541627 */
+  --c-cream: 42 8 17;     /* #2A0811 fond vin profond */
+  --c-ink: 243 227 207;   /* #F3E3CF ivoire (14:1) */
+  --c-soft: 216 181 174;  /* #D8B5AE (8,8:1 sur carte) */
+  --c-card: 61 12 25;     /* #3D0C19 */
+  --c-line: 96 30 46;     /* #601E2E */
+  --c-sunk: 34 6 14;
+  --c-hero: 110 18 42;    /* #6E122A velours plus clair que le fond */
+  --c-onhero: 243 227 207;
+  --c-misty: 236 204 198;
+  --c-sakura: 201 138 144;
   --c-sage: 184 201 138;
   --c-sageink: 184 201 138;
   --c-sagetint: 44 50 30;
-  --c-onaccent: 42 20 32;
+  --c-onaccent: 42 8 17;
   --c-shadow: 0 0 0;
+  --c-bar: 34 6 14;
+  --c-onbar: 243 227 207;
+  --c-onbar-soft: 201 160 154;
   color-scheme: dark;
 }
 
@@ -57,8 +65,22 @@ body {
 }
 .bg-app {
   background:
-    radial-gradient(1000px 420px at 100% -10%, rgb(var(--c-misty) / 0.45), transparent 60%),
+    radial-gradient(900px 380px at 100% -12%, rgb(var(--c-misty) / 0.55), transparent 62%),
     rgb(var(--c-cream));
+}
+/* Velours : le motif fleuri apparaît en haut de page puis se fond dans le vin. */
+.dark .bg-app {
+  background:
+    linear-gradient(180deg, rgb(var(--c-cream) / 0.62) 0, rgb(var(--c-cream)) 440px),
+    url('../assets/floral.webp') top center / 420px auto repeat-x,
+    rgb(var(--c-cream));
+}
+/* Velours côtelé : des côtes verticales douces (en CSS, aucune image). */
+.velvet {
+  background-color: rgb(var(--c-bar));
+  background-image:
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.22) 0 1.5px, transparent 1.5px 6px, rgb(255 255 255 / 0.05) 9px, transparent 12px 16px),
+    linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(0 0 0 / 0.18));
 }
 input, textarea, select, button { font: inherit; color: inherit; }
 /* iOS : une taille de 16px évite le zoom automatique à la saisie */
@@ -69,8 +91,18 @@ textarea.grow-text { resize: none; overflow: hidden; line-height: 1.5; min-heigh
 
 @layer components {
   .card { @apply bg-card rounded-2xl border border-line; }
-  .card-hero { @apply rounded-2xl; background: rgb(var(--c-hero)); color: rgb(var(--c-onhero)); }
-  .h-title { @apply font-serif font-semibold text-plum tracking-tight; }
+  /* Bloc héros : velours bordeaux et filets de fleurs, voilés pour que le texte reste net (≥ 6:1 même sur un trait). */
+  .card-hero {
+    @apply rounded-2xl;
+    color: rgb(var(--c-onhero));
+    background:
+      linear-gradient(160deg, rgb(var(--c-hero) / 0.30), rgb(var(--c-hero) / 0.80)),
+      url('../assets/floral.webp') center / 360px auto,
+      rgb(var(--c-hero));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 28px -14px rgb(var(--c-shadow) / 0.55);
+  }
+  .card-hero .text-soft, .card-hero .label { color: rgb(var(--c-onhero) / 0.8); }
+  .h-title { @apply font-serif text-plum; letter-spacing: -0.01em; }
   .label { @apply text-xs font-medium uppercase tracking-wider text-soft; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition active:scale-[0.97] disabled:opacity-50; }
   .btn-primary { @apply btn text-onaccent bg-rasp; }
@@ -153,9 +185,13 @@ label {
   mask-image: linear-gradient(90deg, #000 85%, transparent);
 }
 
-/* Chiffres alignés (le « 0 » ne ressemble plus à un « o » dans la police à empattements). */
+/* Chiffres alignés ; DM Serif Display n'existe qu'en un poids : jamais de faux gras ni de faux italique. */
 .font-serif {
   font-variant-numeric: lining-nums;
+  font-synthesis: none;
+  font-weight: 400;
+  /* DM Serif Display a un œil plus grand que l'ancienne police : on garde les mêmes tailles visuelles. */
+  font-size-adjust: 0.40;
 }
 
 /* Priorités : trois couleurs franches inspirées des rayures cerise, soleil et sakura.
