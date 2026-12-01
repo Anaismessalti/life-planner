@@ -26,8 +26,8 @@ export default defineConfig(({ mode }) => {
               scope: './',
               display: 'standalone',
               orientation: 'any',
-              background_color: '#F6EEE3',
-              theme_color: '#4F0A1A',
+              background_color: '#F7F2EE',
+              theme_color: '#4A0B1E',
               icons: [
                 { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
                 { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

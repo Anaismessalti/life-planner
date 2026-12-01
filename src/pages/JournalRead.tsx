@@ -18,7 +18,7 @@ function Hl({ text, q }: { text: string; q: string }) {
     <>
       {splitMatches(text, q).map((p, i) =>
         p.hit ? (
-          <mark key={i} className="rounded bg-[#F5DFEC] px-0.5 text-plum">
+          <mark key={i} className="rounded bg-blush px-0.5 text-plum">
             {p.s}
           </mark>
         ) : (
@@ -50,7 +50,7 @@ function Zone({ title, icon, tint, children, testid }: { title: string; icon: Re
 
 function DayCard({ d, q, photo }: { d: ReadDay; q: string; photo: boolean }) {
   const mood = d.mood ? MOODS[d.mood - 1] : undefined;
-  const tone = mood?.color || '#C69AC6';
+  const tone = mood?.color || '#C9A0A8';
   const list = (lines: string[]) =>
     lines.map((l, i) => (
       <p key={i} className="read-text text-[15px] text-ink">
@@ -63,9 +63,9 @@ function DayCard({ d, q, photo }: { d: ReadDay; q: string; photo: boolean }) {
   return (
     <article className="overflow-hidden rounded-3xl border border-line bg-card shadow-soft" data-testid="read-day">
       {/* En-tête façon page de calendrier : la couleur suit l'humeur du jour. */}
-      <header className="relative flex items-center gap-3 px-4 py-3 text-white" style={{ background: `linear-gradient(120deg, ${tone}, ${tone}CC 55%, #F1B6CA)` }}>
+      <header className="relative flex items-center gap-3 px-4 py-3 text-white" style={{ background: `linear-gradient(120deg, ${tone}, ${tone}CC 55%, #EBC0C8)` }}>
         <span className="sr-only">{capitalize(fmt(d.date, 'EEEE d MMMM yyyy'))}</span>
-        <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-white/90 text-[#4F0A1A] shadow-soft">
+        <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-white/90 text-[#4A0B1E] shadow-soft">
           <span className="text-[10px] font-semibold uppercase leading-none tracking-wider">{fmt(d.date, 'EEE')}</span>
           <span className="font-serif text-2xl font-bold leading-none">{fmt(d.date, 'd')}</span>
         </div>
@@ -79,7 +79,7 @@ function DayCard({ d, q, photo }: { d: ReadDay; q: string; photo: boolean }) {
           )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          {mood && <span className="rounded-full bg-white/90 px-2.5 py-0.5 font-serif text-sm italic text-[#4F0A1A]">{mood.label}</span>}
+          {mood && <span className="rounded-full bg-white/90 px-2.5 py-0.5 font-serif text-sm italic text-[#4A0B1E]">{mood.label}</span>}
           {d.hendaye && <span className="rounded-full bg-[#443025] px-2 py-0.5 text-[10px] font-semibold tracking-widest text-white">HENDAYE</span>}
         </div>
       </header>
@@ -212,7 +212,7 @@ export function JournalRead({
     <div className="mx-auto max-w-2xl space-y-4" data-testid="journal-read">
       {surprise > 0 && !all.length && <p className="rounded-2xl bg-blush px-4 py-3 text-sm text-plum">Écris quelques journées, et je t'en ressortirai une au hasard.</p>}
       {pick && (
-        <div className="space-y-2 rounded-[28px] p-2.5" style={{ background: 'linear-gradient(135deg, #F1B6CA, #C69AC6 55%, #BAC29E)' }} data-testid="read-surprise-card">
+        <div className="space-y-2 rounded-[28px] p-2.5" style={{ background: 'linear-gradient(135deg, #EBC0C8, #C69AC6 55%, #BAC29E)' }} data-testid="read-surprise-card">
           <div className="flex items-center justify-between px-1.5">
             <span className="font-serif text-lg font-semibold italic text-[#443025]">Un souvenir au hasard</span>
             <button

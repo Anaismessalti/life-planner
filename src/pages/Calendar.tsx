@@ -143,7 +143,7 @@ function loadOf(items: TaskView[]) {
   return { minutes, level };
 }
 const LOAD_LABEL = ['Libre', 'Légère', 'Remplie', 'Chargée'];
-const LOAD_COLOR = ['transparent', 'rgb(var(--c-mauve))', '#D46A8C', 'rgb(var(--c-rasp))'];
+const LOAD_COLOR = ['transparent', 'rgb(var(--c-mauve))', 'rgb(var(--c-sakura))', 'rgb(var(--c-rasp))'];
 
 function WeekView({ sel, all, ctx, finance, wide, onPick }: { sel: ISODate; all: Task[]; ctx: DayCtx; finance: ReturnType<typeof useFinance>; wide: boolean; onPick: (d: ISODate) => void }) {
   const start = weekStart(sel);

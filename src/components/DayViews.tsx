@@ -107,7 +107,7 @@ export function Planning({ tasks, ctx, date }: { tasks: TaskView[]; ctx: DayCtx;
           )}
           {laid.out.map(({ t, s, e, lane }) => {
             const cat = t.categoryId ? ctx.cats.get(t.categoryId) : undefined;
-            const color = cat?.color || '#A83278';
+            const color = cat?.color || '#B87A88';
             const w = `calc((100% - 3.75rem) / ${laid.n})`;
             return (
               <button

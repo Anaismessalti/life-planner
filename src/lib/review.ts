@@ -282,10 +282,10 @@ export function crossings(logs: DayLog[], trackers: Tracker[], end: ISODate): Cr
 
 export type Pole = 'travail' | 'social' | 'soin' | 'perso';
 export const POLES: { id: Pole; label: string; color: string; groups: TrackerGroup[] }[] = [
-  { id: 'travail', label: 'Travail et études', color: '#81265D', groups: ['travail', 'etudes'] },
-  { id: 'social', label: 'Sorties et proches', color: '#A83278', groups: ['sorties', 'amour', 'social'] },
+  { id: 'travail', label: 'Travail et études', color: '#5A0F27', groups: ['travail', 'etudes'] },
+  { id: 'social', label: 'Sorties et proches', color: '#8E1238', groups: ['sorties', 'amour', 'social'] },
   { id: 'soin', label: 'Repos et soin de moi', color: '#E0789E', groups: ['soin', 'sante'] },
-  { id: 'perso', label: 'Moi et ma maison', color: '#8E6BB0', groups: ['moi', 'maison'] },
+  { id: 'perso', label: 'Moi et ma maison', color: '#9A6B86', groups: ['moi', 'maison'] },
 ];
 
 export interface PoleStat {

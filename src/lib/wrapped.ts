@@ -52,8 +52,8 @@ export function wrappedCards(a: Analytics, prev: Analytics): WrappedCard[] {
   return out;
 }
 
-const SERIF = '"DM Serif Display", Georgia, serif';
-const SANS = '"DM Sans", system-ui, -apple-system, sans-serif';
+const SERIF = '"Newsreader Variable", Georgia, serif';
+const SANS = '"Inter Variable", system-ui, -apple-system, sans-serif';
 
 function fitText(ctx: CanvasRenderingContext2D, text: string, font: (px: number) => string, max: number, start: number) {
   let px = start;
@@ -79,8 +79,8 @@ export async function drawWrapped(cards: WrappedCard[]): Promise<Blob> {
     /* polices système en secours */
   }
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#300A14');
-  bg.addColorStop(0.45, '#4F0A1A');
+  bg.addColorStop(0, '#2A0712');
+  bg.addColorStop(0.45, '#4A0B1E');
   bg.addColorStop(1, '#9A3446');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);

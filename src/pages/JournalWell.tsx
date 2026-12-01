@@ -238,7 +238,7 @@ export function Breathe({ onDone, total }: { onDone: (min: number) => void; tota
         <div
           className="absolute inset-0 rounded-full"
           style={{
-            background: 'radial-gradient(circle at 35% 30%, #fff, #F5DFEC 40%, #C7A0C9 75%, #A83278)',
+            background: 'radial-gradient(circle at 35% 30%, #fff, #F4E3E3 40%, #C9A0A8 75%, #8E1238)',
             transform: `scale(${elapsed < 300 ? 0.55 : phase.scale})`,
             transition: `transform ${phase.s}s ease-in-out`,
             opacity: 0.9,

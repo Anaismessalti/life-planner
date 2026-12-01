@@ -196,7 +196,7 @@ export function monthSummary(data: FinanceData, month: ISOMonth, opts?: { today?
       return {
         id,
         name: c ? c.name + (c.deleted ? ' (supprimée)' : '') : 'Sans catégorie',
-        color: c?.color || '#C7A0C9',
+        color: c?.color || '#C9A0A8',
         amount,
         pending,
         limit,
