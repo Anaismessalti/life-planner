@@ -4,7 +4,7 @@ import type { Category, Priority, Project, Task } from '../db/types';
 import { timeToMin, todayISO } from '../lib/dates';
 import { reschedule, undoReschedule } from '../lib/agenda';
 import { eur, parseAmount, setPaymentAmount, type Occurrence } from '../lib/finance';
-import { PRIORITY_LABEL, isClosed, isMultiDay, materialize, type TaskView } from '../lib/tasks';
+import { PRIORITY_HINT, PRIORITY_LABEL, isClosed, isMultiDay, materialize, type TaskView } from '../lib/tasks';
 import { update } from '../db/db';
 import { openEditor } from '../lib/ui-store';
 import { TaskItem } from './TaskItem';
@@ -153,9 +153,11 @@ export function DayAgenda({ tasks, ctx: base, empty, hideEvents, date }: { tasks
   // Un séjour déjà commencé occupe toute la journée (son heure d'arrivée ne compte que le premier jour).
   const ongoing = (t: TaskView) => isMultiDay(t) && !!t.date && t.date < (date || ctx.today);
   const allDay = open.filter((t) => t.kind === 'event' && (!t.time || ongoing(t)));
-  const timed = open.filter((t) => t.time && !ongoing(t) && (!hideEvents || t.kind === 'task')).sort((a, b) => a.time!.localeCompare(b.time!));
-  const todo = open.filter((t) => t.kind === 'task' && !t.time);
-  const byPrio = (p: Priority) => todo.filter((t) => t.priority === p);
+  // Toutes les tâches « absolument » vivent dans leur bloc (même avec une heure) : le compte du résumé = ce qu'on voit.
+  const isMust = (t: TaskView) => t.kind === 'task' && t.priority === 'must';
+  const timed = open.filter((t) => t.time && !ongoing(t) && !isMust(t) && (!hideEvents || t.kind === 'task')).sort((a, b) => a.time!.localeCompare(b.time!));
+  const todo = open.filter((t) => t.kind === 'task' && (!t.time || isMust(t)));
+  const byPrio = (p: Priority) => todo.filter((t) => t.priority === p).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   if (!tasks.length) return <Empty icon={<Inbox size={20} />}>{empty || 'Rien de prévu.'}</Empty>;
   return (
     <div className="space-y-5" data-testid="day-agenda">
@@ -193,38 +195,42 @@ export function DayAgenda({ tasks, ctx: base, empty, hideEvents, date }: { tasks
 }
 
 /**
- * Les trois rubriques se reconnaissent sans lire, par la forme autant que par la couleur :
- * - absolument : bloc plein et encadré, bandeau uni cerise, flamme, toujours en tête ;
- * - rapidement : bandeau rayé soleil (le store de café), éclair ;
- * - peut attendre : simple filet en pointillés, sablier, couleur éteinte.
+ * Les trois priorités parlent la même langue, du plus fort au plus calme (01/12/2026) :
+ * - absolument : un bloc teinté cerise, pastille pleine (flamme), toujours en tête ;
+ * - rapidement : pastille soleil (éclair), cartes normales ;
+ * - peut attendre : pastille en pointillés (sablier), cartes allégées, repliées au-delà de 3.
+ * Chaque en-tête dit en trois mots ce que la priorité veut dire, et combien il en reste.
  */
+const COULD_VISIBLE = 3;
 export function PrioGroup({ p, tasks, ctx }: { p: Priority; tasks: TaskView[]; ctx: DayCtx }) {
+  const [all, setAll] = useState(false);
+  const shown = p === 'could' && !all ? tasks.slice(0, COULD_VISIBLE) : tasks;
+  const hidden = tasks.length - shown.length;
   return (
-    <div className={`prio-${p} prio-group-${p}`} data-testid={`agenda-prio-${p}`}>
+    <section className={`prio-${p} prio-group prio-group-${p}`} data-testid={`agenda-prio-${p}`}>
       <PrioHead p={p} count={tasks.length} />
-      <div className={p === 'must' ? 'mt-2.5' : 'mt-2'}>
-        <TaskList tasks={tasks} ctx={ctx} inGroup />
+      <div className="mt-2.5">
+        <TaskList tasks={shown} ctx={ctx} inGroup />
       </div>
-    </div>
+      {hidden > 0 && (
+        <button className="prio-more" onClick={() => setAll(true)} data-testid="prio-more">
+          + {hidden} autre{hidden > 1 ? 's' : ''} qui peu{hidden > 1 ? 'vent' : 't'} attendre
+        </button>
+      )}
+    </section>
   );
 }
 
 export function PrioHead({ p, count, done }: { p: Priority; count: number; done?: number }) {
   const n = done !== undefined ? `${done}/${count}` : count;
-  if (p === 'could')
-    return (
-      <div className="prio-could prio-head-could" data-testid="prio-head-could">
-        <PrioIcon p="could" size={13} />
-        <span>{PRIORITY_LABEL[p]}</span>
-        <span className="prio-rule" />
-        <span className="tabular-nums">{n}</span>
-      </div>
-    );
   return (
-    <div className={`prio-${p} prio-head ${p === 'must' ? 'prio-head-must' : 'prio-stripes h-8 px-1.5'}`} data-testid={`prio-head-${p}`}>
-      <span className="prio-tag">
-        <PrioIcon p={p} size={p === 'must' ? 15 : 13} />
-        {PRIORITY_LABEL[p]}
+    <div className={`prio-${p} prio-head prio-head-${p}`} data-testid={`prio-head-${p}`}>
+      <span className="prio-badge">
+        <PrioIcon p={p} size={p === 'must' ? 15 : 14} />
+      </span>
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="prio-title">{PRIORITY_LABEL[p]}</span>
+        <span className="prio-hint">{PRIORITY_HINT[p]}</span>
       </span>
       <span className="prio-count">{n}</span>
     </div>
@@ -242,7 +248,7 @@ export function PriorityBoard({ tasks, ctx }: { tasks: TaskView[]; ctx: DayCtx }
         return (
           <div
             key={p}
-            className={`prio-${p} prio-group-${p} ${p === 'must' ? '' : 'rounded-2xl p-1'}`}
+            className={`prio-${p} prio-group prio-group-${p}`}
             onDragOver={(e) => e.preventDefault()}
             onDrop={async (e) => {
               const raw = e.dataTransfer.getData('text/task');

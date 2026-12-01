@@ -8,7 +8,7 @@ import type { Grocery } from '../../db/types';
 import { GROCERY_AISLES } from '../../db/seed';
 import { todayISO } from '../../lib/dates';
 import { parseAmount } from '../../lib/finance';
-import { setJournalExpense } from '../../lib/lifeforms';
+import { journalExpenseId, setJournalExpense } from '../../lib/lifeforms';
 import { saveLog } from '../Journal';
 import { Sheet, toast } from '../../components/ui';
 
@@ -65,10 +65,16 @@ export function Groceries() {
     const value = parseAmount(amount);
     if (tracker && !tracker.deleted) {
       await saveLog(date, (cur) => (cur.items.some((i) => i.trackerId === 'tr-courses') ? {} : { items: [...cur.items, { trackerId: 'tr-courses' }] }));
-      if (value && value > 0) await setJournalExpense(date, tracker, value, { trackerId: 'tr-courses' }, await db.contacts.toArray());
+      // Deuxième passage en caisse le même jour : les montants s'additionnent (avant, le second remplaçait le premier).
+      if (value && value > 0) {
+        const prev = await db.expenses.get(journalExpenseId(date, 'tr-courses'));
+        const base = prev && !prev.deleted ? prev.amount : 0;
+        await setJournalExpense(date, tracker, Math.round((base + value) * 100) / 100, { trackerId: 'tr-courses' }, await db.contacts.toArray());
+      }
     }
     setAmount('');
-    toast(`Courses faites${value ? ` · ${value.toLocaleString('fr-FR')} € notés au budget` : ''}`, {
+    const noted = !!value && !!tracker && !tracker.deleted;
+    toast(`Courses faites${noted ? ` · ${value!.toLocaleString('fr-FR')} € notés au budget` : ''}`, {
       label: 'Annuler',
       run: async () => {
         for (const g of bought) await update<Grocery>('groceries', g.id, { need: true, inCart: g.inCart });

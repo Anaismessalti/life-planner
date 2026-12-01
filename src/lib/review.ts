@@ -153,7 +153,7 @@ export function buildReview(a: Analytics, history: Analytics[], opts: { habits?:
   if (g && g.routine.total >= REVIEW.tasks) done.push(`Tâches récurrentes : ${g.routine.done} sur ${g.routine.total}.`);
   if (g && g.events) {
     const lost = g.cancelled + g.noshow;
-    done.push(`${plural(g.events, 'rendez-vous')} ${g.events > 1 ? 'ont' : 'a'} eu lieu${lost ? ` (${lost} annulé${lost > 1 ? 's' : ''} ou manqué${lost > 1 ? 's' : ''}, non comptés)` : ''}.`);
+    done.push(`${plural(g.events, 'rendez-vous')} ${g.events > 1 ? 'ont' : 'a'} eu lieu${lost ? ` (${lost} annulé${lost > 1 ? 's' : ''} ou pas pu y aller, non comptés)` : ''}.`);
   }
   for (const h of opts.habits || []) {
     if (h.target >= 1 && h.done >= h.target) done.push(`${h.name} : ${h.done} fois, objectif tenu (environ ${h.target}).`);
@@ -270,10 +270,12 @@ export function crossings(logs: DayLog[], trackers: Tracker[], end: ISODate): Cr
   const after = pairs.filter((l) => l.items.some((i) => partyIds.has(i.trackerId)));
   const others = pairs.filter((l) => !l.items.some((i) => partyIds.has(i.trackerId)));
   if (after.length >= CROSS.parties && others.length >= MIN_GROUP) {
-    const p1 = after.filter((l) => isH(byDate.get(addDays(l.date, 1)))).length / after.length;
-    const p0 = others.filter((l) => isH(byDate.get(addDays(l.date, 1)))).length / others.length;
+    const h1 = after.filter((l) => isH(byDate.get(addDays(l.date, 1)))).length;
+    const h0 = others.filter((l) => isH(byDate.get(addDays(l.date, 1)))).length;
+    const p1 = h1 / after.length;
+    const p0 = h0 / others.length;
     if (p1 - p0 >= CROSS.nextDay)
-      out.push({ id: 'hendaye', delta: p1 - p0, n: [after.length, others.length], text: `Après une soirée, le lendemain est HENDAYE ${Math.round(p1 * 100)} % du temps, contre ${Math.round(p0 * 100)} % après les autres jours (${after.length} soirées).` });
+      out.push({ id: 'hendaye', delta: p1 - p0, n: [after.length, others.length], text: `Après une soirée, le lendemain est HENDAYE ${h1} fois sur ${after.length}, contre ${h0} fois sur ${others.length} après les autres jours.` });
   }
   return out.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 4);
 }

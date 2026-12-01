@@ -6,7 +6,7 @@ import { watchPush } from './push';
 import { runRollover } from './tasks';
 import { startSync, stopSync, queueEverything, waitFirstSync, syncThen } from './sync/engine';
 import { migrateJournal } from './lifeforms';
-import { repairData } from './repair';
+import { recolorBurgundy, repairData } from './repair';
 import { dropMeditationHabit } from './bridge';
 import { migrateLifeMap } from './lifemap';
 
@@ -19,6 +19,7 @@ export async function boot() {
     await repairData().catch((e) => console.error('Réparation', e));
     await dropMeditationHabit().catch((e) => console.error('Habitudes', e));
     await migrateLifeMap().catch((e) => console.error('Nouvelle organisation', e));
+    await recolorBurgundy().catch((e) => console.error('Couleurs Burgundy', e));
   });
   const synced = !!(await getMeta('firebaseConfig', null));
   // Avec la synchro : on récupère d'abord les changements des autres appareils (sinon une tâche

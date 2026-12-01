@@ -15,7 +15,7 @@ export const DAY_TYPE_LABEL: Record<DayTypeId, string> = {
   'tr-weekend': 'Week-end',
 };
 export const DAY_TYPE_COLOR: Record<DayTypeId, string> = {
-  'tr-bureau': '#7E2259',
+  'tr-bureau': '#6D0F2A',
   'tr-teletravail': '#3E9C9B',
   'tr-conge': '#E9B730',
   'tr-voyage': '#5C7FA3',
@@ -164,11 +164,11 @@ export const NEW_TRACKERS: [string, string, string, string, Tracker['group']][] 
   ['tr-weekend', 'Week-end', 'sofa', '#D37BA7', 'journee'],
   ['tr-dejeuner', 'Déjeuner', 'utensils', '#C98A4B', 'sorties'],
   ['tr-apero-appart', 'Apéro appart', 'sofa', '#E0789E', 'sorties'],
-  ['tr-spectacle', 'Spectacle / stand-up', 'ticket', '#8E6BB0', 'sorties'],
+  ['tr-spectacle', 'Spectacle / stand-up', 'ticket', '#9A6B86', 'sorties'],
   ['tr-balade', 'Balade', 'footprints', '#4E9A6A', 'sorties'],
   ['tr-marche-noel', 'Marché de Noël', 'gift', '#C0395A', 'sorties'],
   ['tr-patinoire', 'Patinoire', 'sparkles', '#5B6FB5', 'sorties'],
-  ['tr-spa', 'Spa / hammam', 'bath', '#C7A0C9', 'sorties'],
+  ['tr-spa', 'Spa / hammam', 'bath', '#C9A0A8', 'sorties'],
 ];
 
 /** Ajoutées ensuite (29/11 au soir). */

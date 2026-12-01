@@ -135,6 +135,8 @@ textarea.grow-text { resize: none; overflow: hidden; line-height: 1.5; min-heigh
   }
   .card-hero .text-soft, .card-hero .label { color: rgb(var(--c-onhero) / 0.8); }
   .h-title { @apply font-serif text-plum; letter-spacing: -0.02em; line-height: 1.08; }
+  /* iPhone : le titre de page tient sur une ligne (« Mercredi 25 novembre »). */
+  @media (max-width: 767px) { .h-title.text-4xl { font-size: 2.05rem; } }
   .label { @apply text-xs font-medium uppercase tracking-wider text-soft; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition active:scale-[0.97] disabled:opacity-50; }
   .btn-primary { @apply btn text-onaccent bg-rasp; }
@@ -227,33 +229,36 @@ label {
 }
 body { font-optical-sizing: auto; font-feature-settings: 'cv11', 'ss03'; }
 
-/* Priorités : trois niveaux qui se distinguent par la force autant que par la teinte.
-   Absolument = cerise intense, rapidement = soleil, peut attendre = thé au lait éteint (couleur « au repos »).
-   --p = couleur pleine, --p2 = fond clair, --pt = texte lisible sur --p2, --pon = texte sur --p. */
-.prio-must   { --p: #A3123F; --p2: #FADCE3; --pt: #8C0F36; --pon: #FFF6F0; }
-.prio-should { --p: #E0A526; --p2: #FBEBC4; --pt: #5F420A; --pon: #3A2806; }
-.prio-could  { --p: #9C8576; --p2: #EEE6DE; --pt: #6A5446; --pon: #FFFFFF; }
-.dark .prio-must   { --p: #FF7FA2; --p2: #5A1A2C; --pt: #FFD3DE; --pon: #2A0811; }
-.dark .prio-should { --p: #F2C94C; --p2: #43360F; --pt: #FCE7A3; --pon: #2A1F05; }
-.dark .prio-could  { --p: #B9A496; --p2: #3A2A26; --pt: #D9C8BC; --pon: #2A0811; }
+/* Priorités (refonte 01/12/2026) : une seule grammaire, trois intensités.
+   --p = couleur pleine, --p2 = fond clair, --pt = texte lisible sur --p2 (≥ 7:1), --pon = texte sur --p (≥ 8:1). */
+.prio-must   { --p: #8E1238; --p2: #F8E1E6; --pt: #7A0F2F; --pon: #FFF6F0; }
+.prio-should { --p: #D99A1E; --p2: #FBEDCC; --pt: #5F420A; --pon: #3A2806; }
+.prio-could  { --p: #9C8576; --p2: #EFE8E2; --pt: #5E4A3E; --pon: #FFFFFF; }
+.dark .prio-must   { --p: #FF8FAD; --p2: #4A1224; --pt: #FFD6E0; --pon: #1A060D; }
+.dark .prio-should { --p: #F2C94C; --p2: #3B300E; --pt: #FCE7A3; --pon: #2A1F05; }
+.dark .prio-could  { --p: #B9A496; --p2: #33241F; --pt: #DCCBBF; --pon: #1A060D; }
 @layer components {
   .prio-pill { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; background: var(--p2); color: var(--pt); }
   .prio-dot { @apply inline-block h-2 w-2 shrink-0 rounded-full; background: var(--p); }
-  /* Rapidement : rayures façon store de café. */
-  .prio-stripes { background: repeating-linear-gradient(90deg, var(--p) 0 10px, var(--p2) 10px 20px); }
-  .prio-head { @apply flex items-center gap-2 overflow-hidden rounded-2xl; }
-  .prio-head > .prio-tag { @apply inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1 text-xs font-semibold uppercase tracking-wider shadow-soft; color: var(--pt); }
-  .prio-count { @apply ml-auto rounded-full bg-card px-2 py-0.5 text-[11px] font-semibold tabular-nums shadow-soft; color: var(--pt); }
-  /* Absolument : un bloc encadré, fond teinté, bandeau uni plein. C'est le seul bloc « fermé » de la page. */
-  .prio-head-must { @apply h-11 rounded-2xl px-3; background: var(--p); color: var(--pon); }
-  .prio-head-must > .prio-tag { @apply bg-transparent p-0 text-[13px] font-bold tracking-[0.12em] shadow-none; color: var(--pon); }
-  .prio-head-must > .prio-count { @apply bg-card px-2.5 text-xs; color: var(--pt); box-shadow: none; }
-  /* Peut attendre : pas de bandeau, un simple filet pointillé ; les cartes s'effacent un peu. */
-  .prio-head-could { @apply flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider; color: var(--pt); }
-  .prio-head-could > .prio-rule { @apply mx-1 h-0 flex-1; border-top: 2px dashed var(--p); opacity: .7; }
   .chip-prio-on { @apply border-transparent; background: var(--p); color: var(--pon); }
 }
-/* Hors @layer : ces classes sont composées dynamiquement (prio-group-${p}), Tailwind ne doit pas les retirer. */
-.prio-group-must { @apply rounded-3xl p-2.5; background: var(--p2); box-shadow: inset 0 0 0 2px var(--p); }
-.prio-group-must [data-testid=task-item] { @apply border-transparent; }
-.prio-group-could [data-testid=task-item] { @apply shadow-none; background: transparent; border-style: dashed; border-color: var(--p); }
+/* Hors @layer : classes composées dynamiquement (prio-group-${p}, prio-head-${p}), Tailwind ne doit pas les retirer. */
+.prio-head { display: flex; align-items: center; gap: 0.7rem; padding: 0 0.25rem; }
+.prio-badge { display: inline-flex; height: 2rem; width: 2rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; background: var(--p2); color: var(--pt); box-shadow: inset 0 0 0 1.5px var(--p); }
+.prio-title { display: block; font-family: theme('fontFamily.serif'); font-size: 19px; letter-spacing: -0.015em; color: var(--pt); }
+.prio-hint { display: block; margin-top: 1px; font-size: 12px; color: rgb(var(--c-soft)); }
+.prio-count { min-width: 1.75rem; border-radius: 9999px; padding: 0.15rem 0.55rem; text-align: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--p2); color: var(--pt); }
+.prio-more { margin: 0.5rem 0 0 0.25rem; font-size: 13px; font-weight: 500; color: var(--pt); }
+/* Absolument : le seul bloc teinté, pastille pleine. */
+.prio-group-must { border-radius: 1.5rem; padding: 0.8rem 0.65rem 0.7rem; background: var(--p2); box-shadow: inset 0 0 0 1.5px rgb(142 18 56 / 0.28); }
+.dark .prio-group-must { box-shadow: inset 0 0 0 1.5px rgb(255 143 173 / 0.30); }
+.prio-head-must .prio-badge { background: var(--p); color: var(--pon); box-shadow: 0 4px 10px -4px var(--p); }
+.prio-head-must .prio-title { font-size: 21px; }
+.prio-head-must .prio-count { background: var(--p); color: var(--pon); }
+.prio-group-must [data-testid=task-item] { border-color: transparent; }
+/* Rapidement : pastille soleil pleine, cartes normales. */
+.prio-head-should .prio-badge { background: var(--p); color: var(--pon); box-shadow: none; }
+/* Peut attendre : pastille en pointillés, cartes sans ombre ni fond. */
+.prio-head-could .prio-badge { background: transparent; box-shadow: none; border: 1.5px dashed var(--p); }
+.prio-head-could .prio-title { font-size: 17px; }
+.prio-group-could [data-testid=task-item] { box-shadow: none; background: transparent; border-style: dashed; border-color: var(--p); }

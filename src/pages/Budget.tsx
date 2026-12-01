@@ -400,6 +400,8 @@ function CategoryCompare({ data, month }: { data: ReturnType<typeof useFinance>;
 }
 
 function MoreTab({ month }: { month: string }) {
+  // On ne réécrit jamais le passé : un mois écoulé garde ses plafonds (règle d'anais).
+  const past = month < monthOf(todayISO());
   const data = useFinance();
   const cats = useBudgetCategories();
   const s = monthSummary(data, month);
@@ -457,7 +459,11 @@ function MoreTab({ month }: { month: string }) {
       </Section>
 
       <Section title="Plafonds par catégorie">
-        <p className="text-xs text-soft">Un plafond fixé ici vaut pour {fmtMonth(month).toLowerCase()} et les mois suivants. Les mois passés gardent le leur.</p>
+        <p className="text-xs text-soft">
+          {past
+            ? `${fmtMonth(month)} est passé : ses plafonds restent tels qu’ils étaient. Reviens au mois en cours pour en changer.`
+            : `Un plafond fixé ici vaut pour ${fmtMonth(month).toLowerCase()} et les mois suivants. Les mois passés gardent le leur.`}
+        </p>
         <div className="space-y-2">
           {cats.map((c) => {
             const st = s.byCategory.find((x) => x.id === c.id);
@@ -471,6 +477,7 @@ function MoreTab({ month }: { month: string }) {
                   <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
                   <input
                     key={`${c.id}-${month}-${lim ?? ''}`}
+                    disabled={past}
                     className="input w-28 py-1.5 text-right text-sm"
                     inputMode="decimal"
                     placeholder="Pas de plafond"

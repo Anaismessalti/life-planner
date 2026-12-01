@@ -40,10 +40,12 @@ for (const theme of ['light', 'dark', 'framboise']) {
     return !!m && !!r && m.getBoundingClientRect().top < r.getBoundingClientRect().top;
   }));
   const look = await page.evaluate(() => ['must', 'should', 'could'].map((p) => {
-    const h = document.querySelector(`[data-testid=prio-head-${p}]`); const cs = getComputedStyle(h);
-    return { bg: cs.backgroundImage !== 'none' ? 'rayé' : cs.backgroundColor, icon: !!h.querySelector('svg') };
+    const h = document.querySelector(`[data-testid=prio-head-${p}]`); const b = h.querySelector('.prio-badge'); const cs = getComputedStyle(b);
+    return { bg: cs.backgroundColor, dashed: cs.borderStyle === 'dashed', icon: !!b.querySelector('svg'), hint: !!h.querySelector('.prio-hint')?.textContent };
   }));
-  ok(`${name} : trois en-têtes de forme différente, chacun avec son icône`, look[0].bg !== look[1].bg && look[1].bg === 'rayé' && look[2].bg === 'rgba(0, 0, 0, 0)' && look.every((l) => l.icon), JSON.stringify(look));
+  ok(`${name} : trois pastilles distinctes (pleine, pleine soleil, pointillés), icône et sens en trois mots`, look[0].bg !== look[1].bg && look[2].dashed && look.every((l) => l.icon && l.hint), JSON.stringify(look));
+  const tally = await page.getByTestId('today-prio-tally').innerText();
+  ok(`${name} : résumé des trois priorités dans le bloc du jour`, /Absolument/.test(tally) && /Peut attendre/.test(tally), tally);
   await page.goto(BASE + '#/calendar');
   await page.waitForTimeout(600);
   await ctx.close();

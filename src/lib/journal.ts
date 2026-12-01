@@ -4,10 +4,10 @@ import { monthEnd, monthStart } from './dates';
 /** Humeurs : des mots doux en anglais et une couleur, sans émoji. */
 export const MOODS = [
   { value: 1, label: 'rough', color: '#9C8A96', line: 'heavy skies, be gentle with yourself' },
-  { value: 2, label: 'meh', color: '#C7A0C9', line: 'a little grey around the edges' },
+  { value: 2, label: 'meh', color: '#C9A0A8', line: 'a little grey around the edges' },
   { value: 3, label: 'okay', color: '#E0A3C4', line: 'soft and steady' },
   { value: 4, label: 'glowing', color: '#D46A8C', line: 'warm from the inside' },
-  { value: 5, label: 'magic', color: '#A83278', line: 'pure stardust' },
+  { value: 5, label: 'magic', color: '#8E1238', line: 'pure stardust' },
 ];
 
 /** « a glowing day », « an okay week » : l'article anglais juste. */
@@ -33,12 +33,12 @@ export const GROUP_LABEL: Record<Tracker['group'], string> = {
 
 /** Une couleur par rubrique, pour bien les distinguer dans le journal (tirées des palettes Wedding et Sakura). */
 export const GROUP_COLOR: Record<Tracker['group'], string> = {
-  priere: '#7E5A9B',
-  journee: '#7E2259',
+  priere: '#8A5A72',
+  journee: '#6D0F2A',
   sorties: '#D37BA7',
   amour: '#C2185B',
   social: '#E07A5F',
-  moi: '#9B2C6E',
+  moi: '#7A1631',
   cycle: '#B5446E',
   sante: '#94A760',
   soin: '#C69AC6',

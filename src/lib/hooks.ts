@@ -90,3 +90,15 @@ export function useMedia(q: string) {
   }, [q]);
   return m;
 }
+
+/** L'heure qui avance toute seule (chaque minute) : midi, 15 h, 18 h changent l'écran même si l'app reste ouverte. */
+export function useNow(every = 60_000): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), every);
+    const vis = () => document.visibilityState === 'visible' && setNow(new Date());
+    document.addEventListener('visibilitychange', vis);
+    return () => (clearInterval(id), document.removeEventListener('visibilitychange', vis));
+  }, [every]);
+  return now;
+}

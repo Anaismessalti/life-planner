@@ -3,9 +3,9 @@ import type { DayLog, DaySleep, FiveMinute } from '../db/types';
 
 export const SLEEP_QUALITY = [
   { value: 1, label: 'rough night', color: '#9C8A96' },
-  { value: 2, label: 'light sleep', color: '#C7A0C9' },
+  { value: 2, label: 'light sleep', color: '#C9A0A8' },
   { value: 3, label: 'rested', color: '#D46A8C' },
-  { value: 4, label: 'beauty sleep', color: '#A83278' },
+  { value: 4, label: 'beauty sleep', color: '#8E1238' },
 ];
 export const SLEEP_TAGS = ['Réveils la nuit', 'Insomnie', 'Cauchemars', 'Beaux rêves', 'Grasse mat’', 'Sieste', 'Écran tard', 'Couchée après une soirée'];
 

@@ -206,38 +206,6 @@ export function Progress({ value, className = '', color }: { value: number; clas
   );
 }
 
-export function Ring({ value, size = 76, label }: { value: number; size?: number; label?: ReactNode }) {
-  const r = (size - 10) / 2;
-  const c = 2 * Math.PI * r;
-  const v = Math.max(0, Math.min(100, value));
-  return (
-    <div className="relative" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <defs>
-          <linearGradient id="ringg" x1="0" x2="1" y1="0" y2="1">
-            <stop offset="0" stopColor="rgb(var(--c-mauve))" />
-            <stop offset="1" stopColor="rgb(var(--c-rasp))" />
-          </linearGradient>
-        </defs>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--c-blush))" strokeWidth={8} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="url(#ringg)"
-          strokeWidth={8}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c - (c * v) / 100}
-          style={{ transition: 'stroke-dashoffset .8s ease' }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">{label ?? <span className="font-semibold text-plum">{v}%</span>}</div>
-    </div>
-  );
-}
-
 export function Empty({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-mauve/50 px-4 py-6 text-center text-sm text-soft">

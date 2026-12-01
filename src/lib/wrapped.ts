@@ -24,31 +24,31 @@ export function wrappedCards(a: Analytics, prev: Analytics): WrappedCard[] {
   const where = a.places[0];
   const feel = a.feelings.find((f) => f.id !== 'hendaye');
   const out: WrappedCard[] = [];
-  out.push({ k: 'intro', big: a.period.label, small: `${a.logged} jour${a.logged > 1 ? 's' : ''} racontés · your life, wrapped`, from: '#81265D', to: '#E0789E' });
-  if (mood) out.push({ k: 'mood', big: mood.label, italic: true, small: 'ton humeur dominante', from: '#382332', to: mood.color });
+  out.push({ k: 'intro', big: a.period.label, small: `${a.logged} jour${a.logged > 1 ? 's' : ''} racontés · your life, wrapped`, from: '#5A0F27', to: '#E0789E' });
+  if (mood) out.push({ k: 'mood', big: mood.label, italic: true, small: 'ton humeur dominante', from: '#2A0712', to: mood.color });
   // HENDAYE, toujours là et en bonne place (même à zéro).
-  out.push({ k: 'hendaye', big: `HENDAYE × ${a.key.hendaye.days}`, small: a.key.hendaye.days ? 'lendemains qui piquent' : a.logged >= 7 ? 'zéro lendemain difficile. Iconic.' : 'pas encore de lendemain difficile', from: '#382332', to: '#81265D' });
+  out.push({ k: 'hendaye', big: `HENDAYE × ${a.key.hendaye.days}`, small: a.key.hendaye.days ? 'lendemains qui piquent' : a.logged >= 7 ? 'zéro lendemain difficile. Iconic.' : 'pas encore de lendemain difficile', from: '#2A0712', to: '#5A0F27' });
   const best = periodMoments([...a.byDate.values()], a.period.from, a.period.to)[0];
-  if (best) out.push({ k: 'moment', big: best.title || best.highlight || '', italic: true, small: `ton plus beau moment · ${best.date.slice(8, 10)}/${best.date.slice(5, 7)}`, private: true, from: '#E0789E', to: '#81265D' });
-  if (feel) out.push({ k: 'feel', big: feel.label, italic: true, small: `ton état le plus fréquent · ${feel.days} j`, from: '#8E6BB0', to: feel.color });
+  if (best) out.push({ k: 'moment', big: best.title || best.highlight || '', italic: true, small: `ton plus beau moment · ${best.date.slice(8, 10)}/${best.date.slice(5, 7)}`, private: true, from: '#E0789E', to: '#5A0F27' });
+  if (feel) out.push({ k: 'feel', big: feel.label, italic: true, small: `ton état le plus fréquent · ${feel.days} j`, from: '#9A6B86', to: feel.color });
   if (a.key.outings.days)
     out.push({
       k: 'out',
       big: `${a.key.outings.days} jour${a.key.outings.days > 1 ? 's' : ''} de sortie`,
       small: 'social era',
-      from: '#A83278',
-      to: '#8E6BB0',
+      from: '#8E1238',
+      to: '#9A6B86',
     });
-  if (who) out.push({ k: 'who', big: who.contact.name, small: `ta personne n°1 · ${who.days} jour${who.days > 1 ? 's' : ''} ensemble`, from: '#D46A8C', to: '#81265D' });
-  if (where) out.push({ k: 'where', big: where.contact.name, small: `ton QG · ${where.days} jour${where.days > 1 ? 's' : ''}`, from: '#8E6BB0', to: '#382332' });
+  if (who) out.push({ k: 'who', big: who.contact.name, small: `ta personne n°1 · ${who.days} jour${who.days > 1 ? 's' : ''} ensemble`, from: '#D46A8C', to: '#5A0F27' });
+  if (where) out.push({ k: 'where', big: where.contact.name, small: `ton QG · ${where.days} jour${where.days > 1 ? 's' : ''}`, from: '#9A6B86', to: '#2A0712' });
   const bestOut = a.rated.top[0];
-  if (bestOut) out.push({ k: 'best-out', big: `${bestOut.rating}/10`, small: `ta meilleure sortie · ${bestOut.tracker.name}${bestOut.with.length ? ` avec ${bestOut.with.slice(0, 2).join(', ')}` : ''}`, from: '#E0457B', to: '#81265D' });
-  if (a.score.avg !== undefined) out.push({ k: 'score', big: `${String(a.score.avg).replace('.', ',')}/10`, small: `la note moyenne de tes journées`, from: '#A83278', to: '#C7A0C9' });
-  if (topAct) out.push({ k: 'act', big: topAct.tracker.name, small: `ton activité n°1 · ${topAct.days} jour${topAct.days > 1 ? 's' : ''}`, from: topAct.tracker.color, to: '#382332' });
-  if (a.sleep.avgMin) out.push({ k: 'sleep', big: fmtDuration(a.sleep.avgMin), small: `de sommeil par nuit · ${a.sleep.nights} nuit${a.sleep.nights > 1 ? 's' : ''}`, from: '#5B6FB5', to: '#382332' });
-  if (a.fmj.gratitudes) out.push({ k: 'fmj', big: `${a.fmj.gratitudes} gratitudes`, small: `écrites en ${a.fmj.days} jour${a.fmj.days > 1 ? 's' : ''}`, from: '#E0789E', to: '#A83278' });
-  if (a.agenda?.events) out.push({ k: 'agenda', big: `${a.agenda.events} rendez-vous`, small: `qui ont eu lieu · ${a.agenda.done} tâches cochées`, from: '#81265D', to: '#C7A0C9' });
-  if (a.spent.total) out.push({ k: 'spent', big: eur(a.spent.total), small: 'notés dans ton journal (sorties, plaisirs)', from: '#C98A4B', to: '#A83278' });
+  if (bestOut) out.push({ k: 'best-out', big: `${bestOut.rating}/10`, small: `ta meilleure sortie · ${bestOut.tracker.name}${bestOut.with.length ? ` avec ${bestOut.with.slice(0, 2).join(', ')}` : ''}`, from: '#E0457B', to: '#5A0F27' });
+  if (a.score.avg !== undefined) out.push({ k: 'score', big: `${String(a.score.avg).replace('.', ',')}/10`, small: `la note moyenne de tes journées`, from: '#8E1238', to: '#C9A0A8' });
+  if (topAct) out.push({ k: 'act', big: topAct.tracker.name, small: `ton activité n°1 · ${topAct.days} jour${topAct.days > 1 ? 's' : ''}`, from: topAct.tracker.color, to: '#2A0712' });
+  if (a.sleep.avgMin) out.push({ k: 'sleep', big: fmtDuration(a.sleep.avgMin), small: `de sommeil par nuit · ${a.sleep.nights} nuit${a.sleep.nights > 1 ? 's' : ''}`, from: '#5B6FB5', to: '#2A0712' });
+  if (a.fmj.gratitudes) out.push({ k: 'fmj', big: `${a.fmj.gratitudes} gratitudes`, small: `écrites en ${a.fmj.days} jour${a.fmj.days > 1 ? 's' : ''}`, from: '#E0789E', to: '#8E1238' });
+  if (a.agenda?.events) out.push({ k: 'agenda', big: `${a.agenda.events} rendez-vous`, small: `qui ont eu lieu · ${a.agenda.done} tâches cochées`, from: '#5A0F27', to: '#C9A0A8' });
+  if (a.spent.total) out.push({ k: 'spent', big: eur(a.spent.total), small: 'notés dans ton journal (sorties, plaisirs)', from: '#C98A4B', to: '#8E1238' });
   return out;
 }
 

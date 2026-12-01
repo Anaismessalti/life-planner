@@ -144,7 +144,6 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
       color: '#5B6FB5',
     },
     { id: 'fmj', label: 'Five Minute Journal', fn: (x) => x.fmj.days, color: '#D9879B', days: true },
-    { id: 'completion', label: 'Journal rempli', fn: (x) => Math.round(x.completion * 100), format: (v) => `${v}%`, color: '#C9A0A8' },
   ];
   const focusTracker = trackers.find((t) => t.id === focus);
   const metric: Metric = focusTracker
@@ -950,7 +949,7 @@ function AgendaSection({ a }: { a: Analytics }) {
         {g.tasks > 0 && <Progress value={g.doneRate * 100} />}
         <p className="text-[11px] leading-snug text-soft" data-testid="agenda-detail">
           {g.planned} rendez-vous prévu{g.planned > 1 ? 's' : ''} : {g.events} {g.events > 1 ? 'ont' : 'a'} eu lieu
-          {lost ? `, ${g.cancelled} annulé${g.cancelled > 1 ? 's' : ''}, ${g.noshow} manqué${g.noshow > 1 ? 's' : ''}` : ''}
+          {lost ? `, ${g.cancelled} annulé${g.cancelled > 1 ? 's' : ''}, ${g.noshow} pas pu y aller` : ''}
           {g.unconfirmed ? `, ${g.unconfirmed} à confirmer (pas encore comptés)` : ''}.
           {g.tasks > 0 ? ` ${g.done} sur ${g.tasks} tâches prévues jusqu'à aujourd'hui sont faites${g.doneLate ? `, dont ${g.doneLate} après un report` : ''}.` : ''}
           {g.dropped ? ` ${g.dropped} retirée${g.dropped > 1 ? 's' : ''} par toi car plus nécessaire${g.dropped > 1 ? 's' : ''} (non comptée${g.dropped > 1 ? 's' : ''}).` : ''}

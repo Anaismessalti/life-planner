@@ -33,5 +33,5 @@ export function Icon({ name, size = 16, className }: { name?: string; size?: num
 }
 
 export const COLORS = [
-  '#8E1238', '#5A0F27', '#D46A8C', '#E0789E', '#C7A0C9', '#8E6BB0', '#5B6FB5', '#3E9C9B', '#4E9A6A', '#C9A13B', '#C98A4B', '#9C8A96',
+  '#8E1238', '#5A0F27', '#D46A8C', '#E0789E', '#C9A0A8', '#9A6B86', '#5B6FB5', '#3E9C9B', '#4E9A6A', '#C9A13B', '#C98A4B', '#9C8A96',
 ];

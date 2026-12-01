@@ -12,14 +12,15 @@ import { DayAgenda, PaymentsList, TaskList, type DayCtx } from '../components/Da
 import { HabitsWeek } from '../components/TodayJournal';
 import { PrayerCard } from '../components/Prayers';
 import { TaskItem } from '../components/TaskItem';
+import { PrioIcon } from '../components/PrioIcon';
 import { Section, toast } from '../components/ui';
 import type { DayLog, Task } from '../db/types';
 import { setOutcome } from '../lib/agenda';
 import { addDays, capitalize, fmt, monthOf, relativeDay } from '../lib/dates';
 import { eur, financeOccurrencesIn, monthSummary, togglePayment } from '../lib/finance';
-import { useAllTasks, useCategoryMap, useFinance, useProjects, useToday } from '../lib/hooks';
+import { useAllTasks, useCategoryMap, useFinance, useNow, useProjects, useToday } from '../lib/hooks';
 import { quoteOfDay } from '../lib/quotes';
-import { dayProgress, expandTasks, isOpen, needsOutcome, type TaskView } from '../lib/tasks';
+import { PRIORITY_SHORT, dayProgress, expandTasks, isOpen, needsOutcome, type TaskView } from '../lib/tasks';
 import { navigate, openEditor } from '../lib/ui-store';
 import { useDayLogs, useTrackers } from './Journal';
 
@@ -37,7 +38,7 @@ export function TodayPage() {
 
   const projects = useMemo(() => new Map(projectsArr.map((p) => [p.id, p])), [projectsArr]);
   const ctx: DayCtx = { today, cats, projects };
-  const now = new Date();
+  const now = useNow();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const evening = now.getHours() >= 18;
 
@@ -79,7 +80,7 @@ export function TodayPage() {
       ? 'Rien de prévu aujourd’hui'
       : openTasks.length === 0 && progress.total > 0
         ? 'Tout est coché pour aujourd’hui'
-        : `${openTasks.length} tâche${openTasks.length > 1 ? 's' : ''} à faire${must.length ? `, dont ${must.length} absolument` : ''}`;
+        : `${openTasks.length} tâche${openTasks.length > 1 ? 's' : ''} à faire aujourd’hui`;
 
   const confirmAll = async () => {
     const list = [...toConfirm];
@@ -118,7 +119,7 @@ export function TodayPage() {
 
       {/* Le seul bloc sombre de l'écran : ce qui compte maintenant, en une phrase. */}
       <div className="anim-rise card-hero px-5 py-4" data-testid="today-summary">
-        <div className="font-serif text-[26px] font-semibold leading-tight">{summary}</div>
+        <div className="font-serif text-[26px] leading-tight">{summary}</div>
         <div className="mt-1 text-sm text-misty dark:text-onhero/75">
           {nextEvent ? (
             <>
@@ -130,6 +131,30 @@ export function TodayPage() {
             'Aucun rendez-vous aujourd’hui'
           )}
         </div>
+        {openTasks.length > 0 && (
+          <div className="mt-3.5 grid grid-cols-3 gap-2" data-testid="today-prio-tally">
+            {(['must', 'should', 'could'] as const).map((p) => {
+              const n = openTasks.filter((t) => t.priority === p).length;
+              return (
+                <button
+                  key={p}
+                  className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-left transition active:scale-95 ${n ? 'bg-onhero/[0.13]' : 'bg-onhero/[0.05] opacity-60'}`}
+                  onClick={() => document.querySelector(`[data-testid=agenda-prio-${p}]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                  disabled={!n}
+                  data-testid={`tally-${p}`}
+                >
+                  <span className="min-w-0 leading-none">
+                    <span className="flex items-center gap-1.5">
+                      <PrioIcon p={p} size={14} className="shrink-0 opacity-90" />
+                      <span className="font-serif text-[22px] tabular-nums">{n}</span>
+                    </span>
+                    <span className="mt-1 block whitespace-nowrap text-[11.5px] text-onhero/85">{PRIORITY_SHORT[p]}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {focus && (
