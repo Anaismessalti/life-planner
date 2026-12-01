@@ -11,7 +11,7 @@ for (const h of [667, 407]) {
   const page = await ctx.newPage();
   await page.clock.install({ time: new Date('2026-11-30T09:00:00+01:00') });
   await page.goto(BASE + '#/today');
-  await page.waitForSelector('text=Au programme');
+  await page.waitForSelector('[data-testid=task-board]');
   const inView = async (loc) => { await page.waitForTimeout(700); const b = await loc.boundingBox(); return !!b && b.y >= 0 && b.y + b.height <= h; };
   const label = `hauteur ${h}px`;
   // Nouvelle tâche (fiche complète)

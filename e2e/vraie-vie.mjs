@@ -17,7 +17,7 @@ const norm = (s) => (s || '').replace(/ | /g, ' ');
 const T = 1764000000000;
 
 await page.goto(BASE + '#/today');
-await page.waitForSelector('text=Au programme');
+await page.waitForSelector('[data-testid=task-board]');
 
 // ---------- Budget : plafond 100 €, 70 € + 50 € ----------
 await page.goto(BASE + '#/budget');

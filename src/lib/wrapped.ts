@@ -134,7 +134,7 @@ export async function drawWrapped(cards: WrappedCard[]): Promise<Blob> {
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.font = `italic 400 40px ${SERIF}`;
   ctx.textAlign = 'center';
-  ctx.fillText('Plan & Bloom', W / 2, H - 90);
+  ctx.fillText('Bloom', W / 2, H - 90);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('image'))), 'image/png'));
 }
 

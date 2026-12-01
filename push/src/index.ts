@@ -1,5 +1,5 @@
 /**
- * Plan & Bloom · service de rappels (Cloudflare Workers, offre gratuite).
+ * Bloom · service de rappels (Cloudflare Workers, offre gratuite).
  *
  * L'appli calcule elle-même ses prochains rappels (7 jours) et les envoie ici avec l'abonnement
  * Web Push de l'appareil. Un « Durable Object » par personne garde la liste et programme une alarme
@@ -106,7 +106,7 @@ export default {
         const keys = await env.HUB.get(env.HUB.idFromName('__keys')).vapidPublic();
         return json({ publicKey: keys }, 200, h);
       }
-      if (req.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'Plan & Bloom rappels' }, 200, h);
+      if (req.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'Bloom rappels' }, 200, h);
       if (req.method !== 'POST') return json({ error: 'not found' }, 404, h);
       const body = (await req.json().catch(() => null)) as any;
       const who = await whoIs(body?.auth, env, fetch);

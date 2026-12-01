@@ -116,7 +116,7 @@ export function parseQuick(
   }
   if (take(/\s(!+|urgent)\s/i)) priority = 'must';
   else if (take(/\s(~|sans urgence|peut attendre)\s/i)) priority = 'could';
-  else if (take(/\s(vite|rapidement|asap)\s/i)) priority = 'should';
+  else if (take(/\s(vite|rapide|rapidement|asap)\s/i)) priority = 'should';
   const title = s.replace(/\s+/g, ' ').replace(/\s(de|à|le)$/i, '').trim();
   // Un rendez-vous reconnu (« entretien », « dentiste », « rdv »…) avec une heure ou une date précise devient un rendez-vous fixe
   // … sauf s'il s'agit d'une démarche à faire (« prendre rdv chez le dentiste », « appeler le médecin »).

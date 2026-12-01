@@ -47,8 +47,12 @@ await page.getByTestId('essentials-pick').click();
 await page.getByTestId('essential-option').filter({ hasText: 'Répondre à Inès' }).click();
 await page.getByTestId('essentials-save').click();
 await page.waitForTimeout(400);
-ok('Essentiels : la tâche choisie est en haut', (await page.getByTestId('essentials').textContent()).includes('Répondre à Inès'));
-ok('Essentiels : pas de doublon dans « Au programme »', (await page.locator('[data-testid=day-agenda] [data-testid=task-item]:has-text("Répondre à Inès")').count()) === 0);
+ok('Essentiels : la tâche choisie porte une étoile, en tête de sa boîte', await page.evaluate(() => {
+  const star = document.querySelector('[data-testid=task-board] [aria-label="Essentiel du jour"]');
+  const item = star?.closest('[data-testid=task-item]');
+  return !!item && item.textContent.includes('Répondre à Inès') && item.parentElement.querySelector('[data-testid=task-item]') === item;
+}));
+ok('Essentiels : pas de doublon dans la journée', (await page.locator('[data-testid=day-agenda] [data-testid=task-item]:has-text("Répondre à Inès")').count()) === 1);
 const mem = page.getByTestId('memory-week');
 ok('Ce jour-là : la journée d’il y a une semaine revient sur l’accueil', (await mem.textContent()).includes('Le jour du Perchoir') && (await mem.textContent()).includes('Fou rire avec Léa'));
 ok('Ce jour-là : avec sa photo', (await mem.locator('img').count()) === 1);

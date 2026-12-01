@@ -4,11 +4,11 @@ self.addEventListener('push', (event) => {
   try {
     d = event.data ? event.data.json() : {};
   } catch {
-    d = { title: 'Plan & Bloom', body: event.data ? event.data.text() : '' };
+    d = { title: 'Bloom', body: event.data ? event.data.text() : '' };
   }
   // Sur iPhone, chaque message reçu DOIT afficher une notification (sinon iOS coupe l'abonnement).
   event.waitUntil(
-    self.registration.showNotification(d.title || 'Plan & Bloom', {
+    self.registration.showNotification(d.title || 'Bloom', {
       body: d.body || '',
       tag: d.tag,
       icon: 'icons/icon-192.png',

@@ -7,13 +7,13 @@ import { nextOccurrence, occurrences } from './recurrence';
 export type TaskView = Task & { virtual?: boolean };
 
 export const PRIORITY_LABEL: Record<Priority, string> = {
-  must: 'À faire absolument',
-  should: 'À faire rapidement',
+  must: 'Urgent',
+  should: 'Rapide',
   could: 'Peut attendre',
 };
 /** Ce que veut dire chaque priorité, en trois mots (sous l'en-tête). */
-export const PRIORITY_HINT: Record<Priority, string> = { must: 'Aujourd’hui, sans faute', should: 'Dès que possible', could: 'Quand j’ai le temps' };
-export const PRIORITY_SHORT: Record<Priority, string> = { must: 'Absolument', should: 'Rapidement', could: 'Peut attendre' };
+export const PRIORITY_HINT: Record<Priority, string> = { must: 'Aujourd’hui, sans faute', should: '15 min max, à caser vite', could: 'Quand j’ai le temps' };
+export const PRIORITY_SHORT: Record<Priority, string> = { must: 'Urgent', should: 'Rapide', could: 'Peut attendre' };
 
 /** Terminée, ou close autrement (annulée, plus nécessaire…) : ne se reporte plus et ne compte plus comme « à faire ». */
 export const isClosed = (t: Task) => t.status === 'done' || !!t.outcome;

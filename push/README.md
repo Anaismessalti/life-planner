@@ -1,4 +1,4 @@
-# Service de rappels (Plan & Bloom)
+# Service de rappels (Bloom)
 
 Petit Worker Cloudflare (offre gratuite) qui envoie les notifications **même quand l'appli est fermée** (Web Push, iOS 16.4+ pour une appli ajoutée à l'écran d'accueil).
 

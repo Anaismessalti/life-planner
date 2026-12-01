@@ -1,6 +1,7 @@
 import { CalendarClock, ChevronLeft, ChevronRight, FolderHeart, Inbox, List, Plane, Plus, Target } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import { DayTimeline, PaymentsList, Planning, TaskList, quickMove, type DayCtx } from '../components/DayViews';
+import { PaymentsList, Planning, TaskList, quickMove, type DayCtx } from '../components/DayViews';
+import { AgendaCard, AgendaRow, TaskBoard, TaskCounts } from '../components/DayBoard';
 import { TaskItem } from '../components/TaskItem';
 import { ReviewCard, WeeklyReview } from '../components/WeeklyReview';
 import { useDayLogs, useTrackers } from './Journal';
@@ -212,7 +213,14 @@ function DayView({ date, all, ctx, finance }: { date: ISODate; all: Task[]; ctx:
           ]}
         />
       </div>
-      {view === 'list' ? <DayTimeline tasks={day} ctx={ctx} date={date} empty="Rien de prévu ce jour-là." /> : <Planning tasks={day} ctx={ctx} date={date} />}
+      {view === 'list' ? (
+        <div className="space-y-5" data-testid="day-agenda">
+          <AgendaCard events={day.filter((t) => t.kind === 'event')} ctx={ctx} date={date} />
+          <TaskBoard tasks={day} ctx={ctx} date={date} />
+        </div>
+      ) : (
+        <Planning tasks={day} ctx={ctx} date={date} />
+      )}
       {pay.length > 0 && (
         <div className="space-y-2" data-testid="day-payments">
           <div className="label">Prélèvements et revenus</div>
@@ -240,16 +248,15 @@ function WeekView(props: WeekProps) {
   return props.grid ? <WeekGrid {...props} /> : <WeekList {...props} />;
 }
 
-/** Reporter d'un jour sans ouvrir la fiche (le glisser-déposer n'existe pas sur iPhone). */
-function MoveButtons({ t, d, className = '' }: { t: TaskView; d: ISODate; className?: string }) {
+/** Un jour de la semaine : ses rendez-vous en lignes d'agenda, puis ses tâches en compteurs (le détail est dans la vue Jour). */
+function DayLines({ d, items, ctx, onPick }: { d: ISODate; items: TaskView[]; ctx: DayCtx; onPick: (d: ISODate) => void }) {
+  const events = items.filter((t) => t.kind === 'event').sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   return (
-    <div className={`absolute right-1 top-1/2 flex -translate-y-1/2 gap-0.5 ${className}`}>
-      <button className="flex h-7 w-7 items-center justify-center rounded-full bg-blush text-plum" onClick={() => quickMove(t, addDays(d, -1), 'Déplacée la veille')} aria-label="Déplacer au jour précédent">
-        <ChevronLeft size={14} />
-      </button>
-      <button className="flex h-7 w-7 items-center justify-center rounded-full bg-blush text-plum" onClick={() => quickMove(t, addDays(d, 1), 'Déplacée au lendemain')} aria-label="Déplacer au jour suivant">
-        <ChevronRight size={14} />
-      </button>
+    <div className="space-y-0.5">
+      {events.map((t) => (
+        <AgendaRow key={t.id} t={t} ctx={ctx} date={d} compact />
+      ))}
+      <TaskCounts tasks={items} onOpen={() => onPick(d)} />
     </div>
   );
 }
@@ -336,17 +343,7 @@ function WeekList({ start, tasks, ctx, finance, onPick }: WeekProps) {
                 <Plus size={15} />
               </button>
             </div>
-            {items.map((t) => {
-              const movable = t.kind === 'task' && isOpen(t);
-              return (
-                <div key={t.id} className="relative">
-                  <div className={movable ? 'pr-16' : ''}>
-                    <TaskItem t={t} today={ctx.today} day={d} cat={t.categoryId ? ctx.cats.get(t.categoryId) : undefined} compact />
-                  </div>
-                  {movable && <MoveButtons t={t} d={d} />}
-                </div>
-              );
-            })}
+            <DayLines d={d} items={items} ctx={ctx} onPick={onPick} />
             {dpay.map((p) => (
               <PayLine key={p.refId} p={p} />
             ))}
@@ -403,14 +400,7 @@ function WeekGrid({ start, tasks, ctx, finance, wide, onPick }: WeekProps) {
               )}
             </button>
             {load.level > 0 && <div className="h-1 rounded-full" style={{ background: LOAD_COLOR[load.level], opacity: 0.6 }} />}
-            {items.map((t) => (
-              <div key={t.id} className="group relative">
-                <div className={t.kind === 'task' && isOpen(t) && !wide ? 'pr-16' : ''}>
-                  <TaskItem t={t} today={ctx.today} day={d} cat={t.categoryId ? ctx.cats.get(t.categoryId) : undefined} compact />
-                </div>
-                {t.kind === 'task' && isOpen(t) && <MoveButtons t={t} d={d} className={wide ? 'opacity-0 group-hover:opacity-100' : ''} />}
-              </div>
-            ))}
+            <DayLines d={d} items={items} ctx={ctx} onPick={onPick} />
             {dpay.map((p) => (
               <PayLine key={p.refId} p={p} />
             ))}

@@ -8,7 +8,7 @@ import { parseQuick } from '../lib/parse';
 import { describeRecurrence, occurrences } from '../lib/recurrence';
 import { OUTCOME_LABEL, journalAfterEdit, outcomeAfterMove, setOutcome } from '../lib/agenda';
 import { PrioIcon } from './PrioIcon';
-import { PRIORITY_LABEL, deleteTask, editSeriesFrom, isClosed, materialize, type TaskView } from '../lib/tasks';
+import { PRIORITY_HINT, PRIORITY_LABEL, deleteTask, editSeriesFrom, isClosed, materialize, type TaskView } from '../lib/tasks';
 import { closeEditor } from '../lib/ui-store';
 import { Icon } from '../lib/icons';
 import { ConfirmButton, Field, GrowText, MonthPicker, Segmented, Sheet, Toggle, toast } from './ui';
@@ -273,6 +273,11 @@ export function TaskEditor({ task, defaults }: { task?: TaskView; defaults?: Par
                 {PRIORITY_LABEL[p]}
               </button>
             ))}
+            <p className="w-full text-xs text-soft" data-testid="editor-prio-hint">
+              {f.priority && f.priority === 'should' && (f.duration ?? 0) > 15
+                ? `${f.duration} min, c’est plus qu’une tâche rapide : « Peut attendre » ou « Urgent » ?`
+                : f.priority ? PRIORITY_HINT[f.priority] : ''}
+            </p>
           </div>
         )}
 
