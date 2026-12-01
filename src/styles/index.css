@@ -218,21 +218,33 @@ label {
   font-size-adjust: 0.40;
 }
 
-/* Priorités : trois couleurs franches inspirées des rayures cerise, soleil et sakura.
-   --p = couleur pleine, --p2 = fond clair, --pt = texte lisible sur --p2. */
-.prio-must   { --p: #A3123F; --p2: #F9D6DE; --pt: #8C0F36; }
-.prio-should { --p: #E0A526; --p2: #FBEBC4; --pt: #5F420A; }
-.prio-could  { --p: #9A6A9A; --p2: #EEDDEE; --pt: #5E365E; }
-.dark .prio-must   { --p: #FF8FAE; --p2: #4A1626; --pt: #FFD0DC; }
-.dark .prio-should { --p: #F2C94C; --p2: #43360F; --pt: #FCE7A3; }
-.dark .prio-could  { --p: #C9A3E0; --p2: #3E2A3E; --pt: #EBD2EB; }
+/* Priorités : trois niveaux qui se distinguent par la force autant que par la teinte.
+   Absolument = cerise intense, rapidement = soleil, peut attendre = thé au lait éteint (couleur « au repos »).
+   --p = couleur pleine, --p2 = fond clair, --pt = texte lisible sur --p2, --pon = texte sur --p. */
+.prio-must   { --p: #A3123F; --p2: #FADCE3; --pt: #8C0F36; --pon: #FFF6F0; }
+.prio-should { --p: #E0A526; --p2: #FBEBC4; --pt: #5F420A; --pon: #3A2806; }
+.prio-could  { --p: #9C8576; --p2: #EEE6DE; --pt: #6A5446; --pon: #FFFFFF; }
+.dark .prio-must   { --p: #FF7FA2; --p2: #5A1A2C; --pt: #FFD3DE; --pon: #2A0811; }
+.dark .prio-should { --p: #F2C94C; --p2: #43360F; --pt: #FCE7A3; --pon: #2A1F05; }
+.dark .prio-could  { --p: #B9A496; --p2: #3A2A26; --pt: #D9C8BC; --pon: #2A0811; }
 @layer components {
   .prio-pill { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold; background: var(--p2); color: var(--pt); }
   .prio-dot { @apply inline-block h-2 w-2 shrink-0 rounded-full; background: var(--p); }
-  /* Rayures façon store de café : un bandeau à l'en-tête des groupes de priorité. */
+  /* Rapidement : rayures façon store de café. */
   .prio-stripes { background: repeating-linear-gradient(90deg, var(--p) 0 10px, var(--p2) 10px 20px); }
   .prio-head { @apply flex items-center gap-2 overflow-hidden rounded-2xl; }
-  .prio-head > .prio-tag { @apply rounded-full bg-card px-3 py-1 text-xs font-semibold uppercase tracking-wider shadow-soft; color: var(--pt); }
-  .chip-prio-on { @apply border-transparent text-white; background: var(--p); }
-  .prio-should.chip-prio-on { color: #443025; }
+  .prio-head > .prio-tag { @apply inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1 text-xs font-semibold uppercase tracking-wider shadow-soft; color: var(--pt); }
+  .prio-count { @apply ml-auto rounded-full bg-card px-2 py-0.5 text-[11px] font-semibold tabular-nums shadow-soft; color: var(--pt); }
+  /* Absolument : un bloc encadré, fond teinté, bandeau uni plein. C'est le seul bloc « fermé » de la page. */
+  .prio-head-must { @apply h-11 rounded-2xl px-3; background: var(--p); color: var(--pon); }
+  .prio-head-must > .prio-tag { @apply bg-transparent p-0 text-[13px] font-bold tracking-[0.12em] shadow-none; color: var(--pon); }
+  .prio-head-must > .prio-count { @apply bg-card px-2.5 text-xs; color: var(--pt); box-shadow: none; }
+  /* Peut attendre : pas de bandeau, un simple filet pointillé ; les cartes s'effacent un peu. */
+  .prio-head-could { @apply flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider; color: var(--pt); }
+  .prio-head-could > .prio-rule { @apply mx-1 h-0 flex-1; border-top: 2px dashed var(--p); opacity: .7; }
+  .chip-prio-on { @apply border-transparent; background: var(--p); color: var(--pon); }
 }
+/* Hors @layer : ces classes sont composées dynamiquement (prio-group-${p}), Tailwind ne doit pas les retirer. */
+.prio-group-must { @apply rounded-3xl p-2.5; background: var(--p2); box-shadow: inset 0 0 0 2px var(--p); }
+.prio-group-must [data-testid=task-item] { @apply border-transparent; }
+.prio-group-could [data-testid=task-item] { @apply shadow-none; background: transparent; border-style: dashed; border-color: var(--p); }
