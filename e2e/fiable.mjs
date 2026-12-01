@@ -17,11 +17,11 @@ const get = async (store, id) => (await idb(store)).find((x) => x.id === id);
 const put = (store, rec) => page.evaluate(([store, rec]) => new Promise((r) => { const q = indexedDB.open('life-planner'); q.onsuccess = () => { const tx = q.result.transaction(store, 'readwrite'); tx.objectStore(store).put(rec); tx.oncomplete = r; }; }), [store, rec]);
 const T = 1764000000000;
 const task = (id, o) => ({ id, kind: 'task', title: id, priority: 'should', subtasks: [], status: 'todo', createdAt: T, updatedAt: T, ...o });
-const item = (title) => page.locator(`[data-testid=task-item]:has-text("${title}")`);
+const item = (title) => page.locator(`[data-testid=task-item]:has-text("${title}"), [data-testid=planning-item]:has-text("${title}")`);
 const undo = async () => { await page.locator('button:has-text("Annuler")').last().click(); await page.waitForTimeout(500); };
 
 await page.goto(BASE + '#/today');
-await page.waitForSelector('text=Au programme');
+await page.waitForSelector('[data-testid=task-board]');
 
 // ---------- 1. « Plus tard » depuis la vue Jour ----------
 await put('tasks', task('kine', { title: 'Rappeler la kiné', date: '2026-11-30', time: '10:00' }));
@@ -73,7 +73,7 @@ page = await ctx.newPage();
 watch(page);
 await page.clock.install({ time: new Date('2026-12-03T08:30:00+01:00') });
 await page.goto(BASE + '#/today');
-await page.waitForSelector('text=Au programme');
+await page.waitForSelector('[data-testid=task-board]');
 await page.waitForTimeout(800);
 ines = (await idb('tasks')).filter((t) => t.title.startsWith('Rappeler Inès') && !t.deleted);
 ok('Trois jours fermée : la tâche est sur jeudi, une seule fois, toujours sans heure', ines.length === 1 && ines[0].date === '2026-12-03' && !ines[0].time, JSON.stringify(ines.map((t) => [t.date, t.time])));
@@ -119,7 +119,7 @@ page = await ctx.newPage();
 watch(page);
 await page.clock.install({ time: new Date('2026-11-30T09:00:00+01:00') });
 await page.goto(BASE + '#/today');
-await page.waitForSelector('text=Au programme');
+await page.waitForSelector('[data-testid=task-board]');
 await put('tasks', ev('ev-osteo', 'Ostéopathe', '2026-12-01', '14:00', { duration: 60, categoryId: 'cat-sante' }));
 await page.goto(BASE + '#/calendar/day');
 await page.reload();
@@ -152,7 +152,7 @@ page = await ctx.newPage();
 watch(page);
 await page.clock.install({ time: new Date('2026-12-03T19:00:00+01:00') });
 await page.goto(BASE + '#/today');
-await page.waitForSelector('text=Au programme');
+await page.waitForSelector('[data-testid=task-board]');
 await page.waitForTimeout(600);
 ok('Jeudi 19 h : « Ostéopathe » à confirmer (16:00)', (await page.locator(`[data-testid=task-item]:has-text("Ostéopathe") [data-testid=ask-outcome]`).count()) === 1);
 log = await get('daylogs', '2026-12-01');
@@ -205,7 +205,7 @@ page = await mac.newPage();
 watch(page);
 await page.clock.install({ time: new Date('2026-11-30T09:00:00+01:00') });
 await page.goto(BASE + '#/today');
-await page.waitForSelector('text=Au programme');
+await page.waitForSelector('[data-testid=task-board]');
 await put('tasks', ev('stay2', 'Week-end à Porto', '2026-11-20', '09:00', { endDate: '2026-11-22', categoryId: 'cat-voyages', outcome: 'happened', outcomeAt: T }));
 for (const d of ['2026-11-20', '2026-11-21', '2026-11-22']) await put('daylogs', { id: d, date: d, items: [{ trackerId: 'tr-voyage', fromEvent: 'stay2' }], createdAt: T, updatedAt: T });
 const portoDays = async () => (await idb('daylogs')).filter((l) => l.items?.some((i) => i.fromEvent === 'stay2')).map((l) => l.date).sort();
@@ -216,7 +216,7 @@ await page.getByRole('button', { name: /précédent/i }).first().click(); // sem
 await page.getByRole('button', { name: /précédent/i }).first().click(); // semaine du 16
 await page.waitForTimeout(400);
 // Glisser-déposer du vendredi 20 au mardi 24 (semaine suivante impossible en un geste : on dépose sur dimanche 22 → 22-24)
-const src = page.locator('[data-testid=week-day]').nth(4).locator('[data-testid=task-item]:has-text("Porto")').first();
+const src = page.locator('[data-testid=week-day]').nth(4).locator('[data-testid=planning-item]:has-text("Porto")').first();
 const dst = page.locator('[data-testid=week-day]').nth(6);
 await src.dragTo(dst);
 await page.waitForTimeout(800);
@@ -232,7 +232,7 @@ page = await ctx.newPage();
 watch(page);
 await page.clock.install({ time: new Date('2026-11-30T09:00:00+01:00') });
 await page.goto(BASE + '#/today');
-await page.waitForSelector('text=Au programme');
+await page.waitForSelector('[data-testid=task-board]');
 await put('tasks', task('lunettes', { title: 'Commander les lunettes', date: '2026-11-29', postponeCount: 4, originalDate: '2026-11-24' }));
 await page.evaluate(() => new Promise((r) => { const q = indexedDB.open('life-planner'); q.onsuccess = () => { const tx = q.result.transaction('meta', 'readwrite'); tx.objectStore('meta').put({ key: 'lastRollover', value: '2026-11-29' }); tx.oncomplete = r; }; }));
 await page.reload();

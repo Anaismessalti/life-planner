@@ -4,7 +4,7 @@ import { syncThen } from './sync/engine';
 import { getPrefs, planReminders } from './notify';
 
 /**
- * Rappels même appli fermée (Web Push) : l'appli envoie au service « Plan & Bloom rappels »
+ * Rappels même appli fermée (Web Push) : l'appli envoie au service « Bloom rappels »
  * (Cloudflare, gratuit) l'abonnement de cet appareil et la liste de ses rappels des 7 prochains jours.
  * Le service les envoie à l'heure exacte à tous les appareils connectés au même compte.
  */

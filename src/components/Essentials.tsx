@@ -3,10 +3,8 @@ import { Check, Star } from 'lucide-react';
 import { useState } from 'react';
 import type { DayLog, ISODate } from '../db/types';
 import { PrioIcon } from './PrioIcon';
-import { PRIORITY_SHORT, isOpen, type TaskView } from '../lib/tasks';
+import { PRIORITY_SHORT, type TaskView } from '../lib/tasks';
 import { saveLog } from '../pages/Journal';
-import type { DayCtx } from './DayViews';
-import { TaskItem } from './TaskItem';
 import { Sheet } from './ui';
 
 export const MAX_ESSENTIALS = 3;
@@ -26,54 +24,13 @@ export function addEssential(date: ISODate, id: string) {
   });
 }
 
-/** Ordre proposé : « absolument », puis échéance proche, puis « rapidement », puis le reste. */
-function suggestOrder(a: TaskView, b: TaskView) {
+/** Ordre proposé : urgent, puis échéance proche, puis rapide, puis le reste. */
+export function suggestOrder(a: TaskView, b: TaskView) {
   const rank = (t: TaskView) => (t.priority === 'must' ? 0 : t.dueDate ? 1 : t.priority === 'should' ? 2 : 3);
   return rank(a) - rank(b) || (a.dueDate || '9').localeCompare(b.dueDate || '9');
 }
 
-export function EssentialsCard({ today, log, day, ctx, morning, late }: { today: ISODate; log?: DayLog; day: TaskView[]; ctx: DayCtx; morning: boolean; late?: boolean }) {
-  const [picking, setPicking] = useState(false);
-  const chosen = essentialsOf(log, day);
-  const candidates = day.filter((t) => t.kind === 'task' && isOpen(t));
-  const done = chosen.filter((t) => !isOpen(t)).length;
-  if (!chosen.length && !candidates.length) return null;
-  // L'après-midi, on ne demande plus de choisir ses essentiels : ce serait une case de plus, pas une aide.
-  if (!chosen.length && late) return null;
-  return (
-    <section className="space-y-2.5" data-testid="essentials">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="h-title text-2xl">Mes 3 essentiels</h2>
-        {chosen.length > 0 ? (
-          <button className="text-xs text-rasp" onClick={() => setPicking(true)} data-testid="essentials-edit">
-            {done}/{chosen.length} · changer
-          </button>
-        ) : null}
-      </div>
-      {chosen.length ? (
-        <div className="space-y-2">
-          {chosen.map((t) => (
-            <TaskItem key={t.id} t={t} today={today} cat={t.categoryId ? ctx.cats.get(t.categoryId) : undefined} projectName={t.projectId ? ctx.projects.get(t.projectId)?.title : undefined} />
-          ))}
-          {done === chosen.length && <p className="text-center font-serif text-[15px] italic text-plum" data-testid="essentials-done">Tes essentiels sont faits. Le reste est du bonus.</p>}
-        </div>
-      ) : (
-        <button className="card flex w-full items-center gap-3 border-dashed p-4 text-left" onClick={() => setPicking(true)} data-testid="essentials-pick">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blush text-plum">
-            <Star size={18} />
-          </span>
-          <span>
-            <span className="block font-serif text-lg italic text-plum">{morning ? 'Choisis tes essentiels du jour' : 'Qu’est-ce qui compte vraiment aujourd’hui ?'}</span>
-            <span className="block text-xs text-soft">1 minute · trois tâches au plus, le reste est du bonus</span>
-          </span>
-        </button>
-      )}
-      {picking && <EssentialsPicker today={today} log={log} candidates={[...candidates].sort(suggestOrder)} onClose={() => setPicking(false)} />}
-    </section>
-  );
-}
-
-function EssentialsPicker({ today, log, candidates, onClose }: { today: ISODate; log?: DayLog; candidates: TaskView[]; onClose: () => void }) {
+export function EssentialsPicker({ today, log, candidates, onClose }: { today: ISODate; log?: DayLog; candidates: TaskView[]; onClose: () => void }) {
   const [sel, setSel] = useState<string[]>(log?.essentials || []);
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= MAX_ESSENTIALS ? s : [...s, id]));
   const save = async () => {

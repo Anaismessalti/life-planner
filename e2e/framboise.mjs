@@ -17,7 +17,7 @@ const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundC
 ok('Framboise : fond rose très pâle', (await bg()) === 'rgb(255, 248, 252)', await bg());
 await page.goto(BASE + '#/today');
 await page.reload();
-await page.waitForSelector('text=Au programme');
+await page.waitForSelector('[data-testid=task-board]');
 ok('Framboise : gardé après réouverture', await page.evaluate(() => document.documentElement.classList.contains('framboise')));
 await page.waitForTimeout(1500);
 await page.screenshot({ path: 'e2e/shots/framboise-today.png' });

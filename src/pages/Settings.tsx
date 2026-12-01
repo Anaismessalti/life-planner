@@ -120,7 +120,7 @@ export function SettingsPage() {
           </Card>
           <div className="flex flex-col items-center gap-1 pb-2 text-soft">
             <BrandMark className="h-14 w-14 text-plum" />
-            <p className="text-center text-xs">Plan &amp; Bloom · version {__APP_VERSION__}</p>
+            <p className="text-center text-xs">Bloom · version {__APP_VERSION__}</p>
           </div>
         </div>
       </div>
@@ -265,7 +265,7 @@ function NotificationsCard() {
     if (r === 'granted') {
       save({ enabled: true });
       if ((await pushState()) === 'off') await turnOnPush();
-      else show('Notifications activées', 'Tu recevras tes rappels de Plan & Bloom.');
+      else show('Notifications activées', 'Tu recevras tes rappels de Bloom.');
     }
   };
   const test = async () => {
@@ -284,7 +284,7 @@ function NotificationsCard() {
           {standalone ? 'Ce navigateur ne gère pas les notifications.' : "Sur iPhone et iPad, les notifications ne sont possibles qu'une fois l'app ajoutée à l'écran d'accueil (iOS 16.4 ou plus)."}
         </p>
       ) : perm === 'denied' ? (
-        <p className="text-sm text-soft">Les notifications sont bloquées pour cette app. Sur iPhone : Réglages › Notifications › Plan &amp; Bloom › Autoriser les notifications, puis rouvre l'app.</p>
+        <p className="text-sm text-soft">Les notifications sont bloquées pour cette app. Sur iPhone : Réglages › Notifications › Bloom › Autoriser les notifications, puis rouvre l'app.</p>
       ) : perm !== 'granted' ? (
         <button className="btn-primary" onClick={enable}>
           <Bell size={16} /> Activer les notifications

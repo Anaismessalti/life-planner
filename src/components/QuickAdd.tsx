@@ -69,7 +69,7 @@ export function QuickAdd() {
             ? `Compris : séjour du ${fmt(p.date!, 'EEEE d MMMM')} au ${fmt(p.endDate, 'EEEE d MMMM')} — Entrée pour valider`
             : p && (p.date || p.time || p.priority || p.duration)
             ? `Compris : ${p.kind === 'event' ? 'rendez-vous ' : ''}${p.date ? relativeDay(p.date, today).toLowerCase() : "aujourd'hui"}${p.time ? ' à ' + p.time : ''}${p.duration ? ` · ${p.duration >= 60 ? `${Math.floor(p.duration / 60)} h${p.duration % 60 ? String(p.duration % 60).padStart(2, '0') : ''}` : `${p.duration} min`}` : ''}${p.priority === 'must' ? ' · à faire absolument' : ''} — Entrée pour valider`
-            : '« ! » = à faire absolument. Le micro du clavier marche aussi.'}
+            : '« ! » = urgent. Le micro du clavier marche aussi.'}
         </p>
       </form>
       <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-8">

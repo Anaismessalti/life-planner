@@ -122,7 +122,7 @@ export function App() {
       <aside className="pt-safe fixed inset-y-0 left-0 z-30 hidden w-60 flex-col velvet px-4 pb-6 md:flex lg:w-64">
         <div className="flex items-center gap-2.5 px-2 pb-6 pt-6">
           <img src="icons/icon-192.png" alt="" className="h-9 w-9 rounded-xl shadow-soft" />
-          <div className="font-serif text-2xl text-onbar">Plan &amp; Bloom</div>
+          <div className="font-serif text-2xl text-onbar">Bloom</div>
           <span className="ml-auto">
             <SyncDot />
           </span>

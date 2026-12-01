@@ -5,10 +5,10 @@ import BrandMark from '../components/BrandMark';
 import { AlertCircle, CalendarClock, ChevronRight, Settings as Cog } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EveningCard, EveningRitual, OnThisDay } from '../components/Memories';
-import { EssentialsCard, essentialsOf } from '../components/Essentials';
+import { AgendaCard, TaskBoard } from '../components/DayBoard';
 import { ReviewCard, WeeklyReview, weekFocus } from '../components/WeeklyReview';
 import { reviewDue } from '../lib/weekly';
-import { DayAgenda, PaymentsList, TaskList, type DayCtx } from '../components/DayViews';
+import { PaymentsList, TaskList, type DayCtx } from '../components/DayViews';
 import { HabitsWeek } from '../components/TodayJournal';
 import { PrayerCard } from '../components/Prayers';
 import { TaskItem } from '../components/TaskItem';
@@ -21,7 +21,7 @@ import { eur, financeOccurrencesIn, monthSummary, togglePayment } from '../lib/f
 import { useAllTasks, useCategoryMap, useFinance, useNow, useProjects, useToday } from '../lib/hooks';
 import { quoteOfDay } from '../lib/quotes';
 import { PRIORITY_SHORT, dayProgress, expandTasks, isOpen, needsOutcome, type TaskView } from '../lib/tasks';
-import { navigate, openEditor } from '../lib/ui-store';
+import { navigate } from '../lib/ui-store';
 import { useDayLogs, useTrackers } from './Journal';
 
 /** Au-delà, la journée est irréaliste : on le dit, sans dramatiser. */
@@ -97,7 +97,6 @@ export function TodayPage() {
   const [reviewing, setReviewing] = useState(false);
   const focus = weekFocus(logs as DayLog[], today);
   const showReview = reviewDue(today, now.getHours(), logs as DayLog[]);
-  const essentialIds = new Set(essentialsOf(todayLog, day).map((t) => t.id));
   const trackerName = (id: string) => trackers.find((t) => t.id === id)?.name;
 
   return (
@@ -170,8 +169,6 @@ export function TodayPage() {
       {/* Un seul rituel, le soir : humeur, une phrase, HENDAYE si besoin, demain. */}
       {evening && <EveningCard today={today} log={todayLog} onOpen={() => setRitual(true)} />}
 
-      <EssentialsCard today={today} log={todayLog} day={day} ctx={ctx} morning={now.getHours() < 12} late={now.getHours() >= 15} />
-
       {pendingAll.length > 0 && (
         <Section
           title="Ça s’est passé ?"
@@ -200,21 +197,25 @@ export function TodayPage() {
         <div className="card flex gap-3 p-3 text-sm" data-testid="overload">
           <AlertCircle size={18} className="mt-0.5 shrink-0 text-rasp" />
           <p>
-            {must.length} tâches « absolument » aujourd’hui, c’est beaucoup pour une seule journée. Garde les {MUST_MAX} qui comptent vraiment et passe les autres en « rapidement » (touche une tâche pour changer sa priorité).
+            {must.length} tâches urgentes aujourd’hui, c’est beaucoup pour une seule journée. Garde les {MUST_MAX} qui comptent vraiment et passe les autres en « Rapide » ou « Peut attendre » (touche une tâche pour changer sa priorité).
           </p>
         </div>
       )}
 
-      <Section
-        title="Au programme"
+      {/* Deux zones distinctes : l'agenda (ce qui a lieu à une heure), puis les trois boîtes de tâches. */}
+      <div className="space-y-5" data-testid="day-agenda">
+      <AgendaCard
+        events={day.filter((t) => t.kind === 'event' && !needsOutcome(t, today, nowMin))}
+        ctx={ctx}
+        date={today}
         action={
-          <button className="btn-soft py-1.5 text-xs" onClick={() => openEditor({ type: 'task', defaults: { date: today } })}>
-            + Ajouter
+          <button className="text-xs font-medium text-rasp" onClick={() => navigate('calendar')} data-testid="agenda-see-week">
+            La semaine
           </button>
         }
-      >
-        <DayAgenda tasks={day.filter((t) => !needsOutcome(t, today, nowMin) && !essentialIds.has(t.id))} ctx={ctx} empty="Rien de prévu aujourd’hui. Profite, ou ajoute ce qui te trotte dans la tête." />
-      </Section>
+      />
+      <TaskBoard tasks={day} ctx={ctx} date={today} log={todayLog} pickEssentials />
+      </div>
 
       <HabitsWeek today={today} logs={logs as DayLog[]} trackers={trackers} />
 

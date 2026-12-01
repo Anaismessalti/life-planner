@@ -18,8 +18,8 @@ export default defineConfig(({ mode }) => {
             registerType: 'autoUpdate',
             includeAssets: ['icons/*.png', 'favicon.svg'],
             manifest: {
-              name: 'Plan & Bloom',
-              short_name: 'Plan & Bloom',
+              name: 'Bloom',
+              short_name: 'Bloom',
               description: 'Mon organisation, mes projets, mon budget et mes inspirations.',
               lang: 'fr',
               start_url: './',

@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarPlus, Check, ChevronDown, Clock, FolderHeart, History, ListChecks, MapPin, Repeat, X } from 'lucide-react';
+import { Star, CalendarClock, CalendarPlus, Check, ChevronDown, Clock, FolderHeart, History, ListChecks, MapPin, Repeat, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Category } from '../db/types';
 import { addDays, diffDays, fmt, relativeDay } from '../lib/dates';
@@ -18,6 +18,8 @@ export function TaskItem({
   compact,
   showDate,
   inGroup,
+  flat,
+  star,
 }: {
   t: TaskView;
   cat?: Category;
@@ -28,6 +30,10 @@ export function TaskItem({
   showDate?: boolean;
   /** Déjà rangée sous son en-tête de priorité : inutile de répéter l'étiquette. */
   inGroup?: boolean;
+  /** Ligne d'une liste (boîte de tâches) : sans carte ni ombre, séparée par un filet. */
+  flat?: boolean;
+  /** Fait partie des « 3 essentiels » du jour. */
+  star?: boolean;
 }) {
   const isEvent = t.kind === 'event';
   const [moving, setMoving] = useState(false);
@@ -63,10 +69,10 @@ export function TaskItem({
       onKeyDown={(e) => e.key === 'Enter' && openEditor({ type: 'task', task: t })}
       draggable
       onDragStart={(e) => e.dataTransfer.setData('text/task', JSON.stringify(t))}
-      className={`${isEvent ? '' : `prio-${t.priority}`} group flex w-full cursor-pointer items-start gap-3 rounded-2xl border border-line/70 bg-card text-left shadow-soft transition hover:border-mauve/60 ${
-        compact ? 'px-2.5 py-2' : 'px-3.5 py-3'
+      className={`${isEvent ? '' : `prio-${t.priority}`} group flex w-full cursor-pointer items-start gap-3 text-left transition ${
+        flat ? 'rounded-xl px-1.5 py-2.5 hover:bg-blush/40' : `rounded-2xl border border-line/70 bg-card shadow-soft hover:border-mauve/60 ${compact ? 'px-2.5 py-2' : 'px-3.5 py-3'}`
       } ${done || closedOther ? 'opacity-60' : ''}`}
-      style={{ borderLeft: `4px solid ${isEvent ? cat?.color || 'rgb(var(--c-mauve))' : 'var(--p)'}` }}
+      style={flat ? undefined : { borderLeft: `4px solid ${isEvent ? cat?.color || 'rgb(var(--c-mauve))' : 'var(--p)'}` }}
       data-testid="task-item"
     >
       {isEvent ? (
@@ -92,6 +98,7 @@ export function TaskItem({
       <div className="min-w-0 flex-1">
         {compact && t.time && <div className="text-xs font-semibold tabular-nums text-soft">{t.time}</div>}
         <div className={`${compact ? 'line-clamp-2' : 'truncate'} text-[15px] font-medium ${(done && !isEvent) || closedOther ? 'line-through' : ''}`} title={t.title}>
+          {star && <Star size={13} className="-mt-0.5 mr-1 inline text-rasp" fill="currentColor" aria-label="Essentiel du jour" />}
           {t.title}
         </div>
         {!compact && (

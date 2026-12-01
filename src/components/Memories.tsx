@@ -295,7 +295,7 @@ export function EveningRitual({ today, log, allTasks, onClose }: { today: ISODat
               <span className="label">Ton premier essentiel de demain</span>
               <input className="input" placeholder="Une seule chose qui compte" value={first} onChange={(e) => setFirst(e.target.value)} data-testid="ritual-first" />
             </label>
-            <p className="text-xs text-soft">Il sera en haut de ta journée demain, en « absolument ». Tu peux laisser vide.</p>
+            <p className="text-xs text-soft">Il sera en haut de ta journée demain, dans « Urgent ». Tu peux laisser vide.</p>
           </div>
         )}
       </div>

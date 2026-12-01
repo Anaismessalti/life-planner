@@ -243,22 +243,39 @@ body { font-optical-sizing: auto; font-feature-settings: 'cv11', 'ss03'; }
   .chip-prio-on { @apply border-transparent; background: var(--p); color: var(--pon); }
 }
 /* Hors @layer : classes composées dynamiquement (prio-group-${p}, prio-head-${p}), Tailwind ne doit pas les retirer. */
-.prio-head { display: flex; align-items: center; gap: 0.7rem; padding: 0 0.25rem; }
 .prio-badge { display: inline-flex; height: 2rem; width: 2rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; background: var(--p2); color: var(--pt); box-shadow: inset 0 0 0 1.5px var(--p); }
 .prio-title { display: block; font-family: theme('fontFamily.serif'); font-size: 19px; letter-spacing: -0.015em; color: var(--pt); }
 .prio-hint { display: block; margin-top: 1px; font-size: 12px; color: rgb(var(--c-soft)); }
 .prio-count { min-width: 1.75rem; border-radius: 9999px; padding: 0.15rem 0.55rem; text-align: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--p2); color: var(--pt); }
 .prio-more { margin: 0.5rem 0 0 0.25rem; font-size: 13px; font-weight: 500; color: var(--pt); }
-/* Absolument : le seul bloc teinté, pastille pleine. */
-.prio-group-must { border-radius: 1.5rem; padding: 0.8rem 0.65rem 0.7rem; background: var(--p2); box-shadow: inset 0 0 0 1.5px rgb(142 18 56 / 0.28); }
-.dark .prio-group-must { box-shadow: inset 0 0 0 1.5px rgb(255 143 173 / 0.30); }
 .prio-head-must .prio-badge { background: var(--p); color: var(--pon); box-shadow: 0 4px 10px -4px var(--p); }
 .prio-head-must .prio-title { font-size: 21px; }
 .prio-head-must .prio-count { background: var(--p); color: var(--pon); }
-.prio-group-must [data-testid=task-item] { border-color: transparent; }
-/* Rapidement : pastille soleil pleine, cartes normales. */
+/* Pastilles des trois boîtes : pleine (urgent), soleil (rapide), pointillés (peut attendre). */
 .prio-head-should .prio-badge { background: var(--p); color: var(--pon); box-shadow: none; }
-/* Peut attendre : pastille en pointillés, cartes sans ombre ni fond. */
 .prio-head-could .prio-badge { background: transparent; box-shadow: none; border: 1.5px dashed var(--p); }
 .prio-head-could .prio-title { font-size: 17px; }
-.prio-group-could [data-testid=task-item] { box-shadow: none; background: transparent; border-style: dashed; border-color: var(--p); }
+
+/* Deux zones qui ne se mélangent pas (01/12/2026) : l'agenda (une carte, des heures) et les tâches (trois boîtes). */
+.agenda-card { border-radius: 1.25rem; background: rgb(var(--c-card)); box-shadow: inset 0 0 0 1px rgb(var(--c-line)); }
+.taskbox { border-radius: 1.25rem; background: rgb(var(--c-card)); box-shadow: inset 0 0 0 1px rgb(var(--c-line)); overflow: hidden; }
+.taskbox-head { display: flex; align-items: center; gap: 0.7rem; padding: 0.7rem 0.75rem 0.7rem 0.85rem; background: var(--p2); }
+.taskbox-list { padding: 0.25rem 0.5rem 0.4rem; }
+.taskbox-list > [data-testid=task-item] + [data-testid=task-item] { border-top: 1px solid rgb(var(--c-line) / 0.8); border-radius: 0; }
+.taskbox-empty { padding: 0.6rem 1rem 0.75rem; font-size: 13px; color: rgb(var(--c-soft)); }
+.taskbox-add { display: inline-flex; height: 2rem; width: 2rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; color: var(--pt); background: rgb(var(--c-card) / 0.7); }
+.taskbox-must { box-shadow: inset 0 0 0 1.5px var(--p); }
+.taskbox-must .taskbox-head { background: var(--p); color: var(--pon); }
+.taskbox-must .taskbox-head .prio-title, .taskbox-must .taskbox-head .prio-hint { color: var(--pon); }
+.taskbox-must .taskbox-head .prio-hint { opacity: 0.85; }
+.taskbox-must .taskbox-head .prio-badge { background: var(--pon); color: var(--p); box-shadow: none; }
+.taskbox-must .taskbox-head .prio-count { background: var(--pon); color: var(--p); }
+.taskbox-must .taskbox-add { background: rgb(255 255 255 / 0.16); color: var(--pon); }
+.taskbox-could { box-shadow: inset 0 0 0 1.5px rgb(var(--c-line)); }
+.taskbox-could .taskbox-head { background: transparent; border-bottom: 1.5px dashed var(--p); }
+.taskbox-could [data-testid=task-item] { opacity: 0.9; }
+.dark .taskbox-must .taskbox-head { background: #7A0F2F; }
+.dark .taskbox-must .taskbox-head .prio-title, .dark .taskbox-must .taskbox-head .prio-hint { color: #FFE4EA; }
+.dark .taskbox-must .taskbox-head .prio-badge, .dark .taskbox-must .taskbox-head .prio-count { background: #FFE4EA; color: #7A0F2F; }
+.dark .taskbox-must .taskbox-add { color: #FFE4EA; }
+.dark .taskbox-must { box-shadow: inset 0 0 0 1.5px #A3264C; }

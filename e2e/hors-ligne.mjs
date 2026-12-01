@@ -64,7 +64,7 @@ A.page = await A.ctx.newPage();
 A.page.on('pageerror', (e) => errors.push(`iPhone: ${e.message}`));
 await A.page.clock.install({ time: new Date('2026-11-30T08:10:00+01:00') });
 await A.page.goto(BASE + '#/today');
-await A.page.waitForSelector('text=Au programme', { timeout: 15000 });
+await A.page.waitForSelector('[data-testid=task-board]', { timeout: 15000 });
 ok('Hors ligne, app rouverte : elle s’ouvre (cache PWA)', true);
 ok('Hors ligne, app rouverte : la tâche est là', (await A.page.locator('[data-testid=task-item]:has-text("Acheter du pain")').count()) === 1);
 const exA = (await idb(A.page, 'expenses')).filter((e) => !e.deleted && e.note === 'Boulangerie hors ligne');
