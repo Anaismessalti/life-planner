@@ -128,14 +128,18 @@ async function run() {
   waiters = [];
   running = true;
   setState({ status: 'syncing' });
+  let cycle: Promise<unknown> | undefined;
   try {
     // Réseau capricieux (wifi d'hôtel…) : on abandonne ce tour au bout de 90 s, rien n'est perdu (la file reste).
-    await Promise.race([syncOnce(active), new Promise((_, rej) => setTimeout(() => rej(new Error('Réseau trop lent, nouvel essai bientôt')), 90_000))]);
+    cycle = syncOnce(active);
+    await Promise.race([cycle, new Promise((_, rej) => setTimeout(() => rej(new Error('Réseau trop lent, nouvel essai bientôt')), 90_000))]);
     setState({ status: 'idle', lastSync: Date.now(), error: undefined });
     firstSyncResolve?.();
   } catch (e: any) {
     setState({ status: 'error', error: e?.message || String(e) });
   } finally {
+    // Après un délai dépassé, on attend la vraie fin du tour : deux synchros ne se chevauchent jamais.
+    await cycle?.catch(() => {});
     running = false;
     mine.forEach((f) => f());
     if (again) {

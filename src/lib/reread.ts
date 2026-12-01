@@ -40,7 +40,7 @@ export function readDay(l: DayLog, tracker: (id: string) => { name: string; colo
       return {
         trackerId: i.trackerId,
         name: t?.name || 'Activité',
-        color: t?.color || '#C7A0C9',
+        color: t?.color || '#C9A0A8',
         detail: i.detail!.trim(),
         with: [...(i.people || []), ...(i.places || [])].map(contact).filter(Boolean) as string[],
       };

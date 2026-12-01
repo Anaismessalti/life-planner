@@ -9,3 +9,4 @@ e2e/qa-3mois.json
 *.tsbuildinfo
 e2e/shots/layout/
 .wrangler/
+.claude/

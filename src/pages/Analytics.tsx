@@ -127,15 +127,15 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
   const inProgress = period.from <= today && period.to >= today;
 
   const metrics: Metric[] = [
-    { id: 'outings', label: 'Jours de sortie', fn: (x) => x.key.outings.days, color: '#A83278', days: true },
-    { id: 'hendaye', label: 'HENDAYE', fn: (x) => x.key.hendaye.days, color: '#81265D', days: true },
-    { id: 'mood', label: 'Humeur moyenne', fn: (x) => orNull(x.moodAvg), format: (v) => String(v).replace('.', ','), color: '#D46A8C' },
+    { id: 'outings', label: 'Jours de sortie', fn: (x) => x.key.outings.days, color: '#8E1238', days: true },
+    { id: 'hendaye', label: 'HENDAYE', fn: (x) => x.key.hendaye.days, color: '#5A0F27', days: true },
+    { id: 'mood', label: 'Humeur moyenne', fn: (x) => orNull(x.moodAvg), format: (v) => String(v).replace('.', ','), color: '#C2577A' },
     { id: 'spent', label: 'Dépenses du journal', fn: (x) => x.spent.total, format: (v) => `${Math.round(v)}€`, color: '#C98A4B' },
-    { id: 'work', label: 'Travail', fn: (x) => x.key.work.days, color: '#81265D', days: true },
+    { id: 'work', label: 'Travail', fn: (x) => x.key.work.days, color: '#5A0F27', days: true },
     { id: 'sport', label: 'Sport', fn: (x) => x.key.sport.days, color: '#4E9A6A', days: true },
-    { id: 'social', label: 'Avec mes proches', fn: (x) => x.key.social.days, color: '#8E6BB0', days: true },
-    { id: 'score', label: 'Note des journées', fn: (x) => orNull(x.score.avg), format: (v) => `${String(v).replace('.', ',')}`, color: '#A83278' },
-    { id: 'rated', label: 'Note des sorties', fn: (x) => orNull(x.rated.avg), format: (v) => `${String(v).replace('.', ',')}`, color: '#D46A8C' },
+    { id: 'social', label: 'Avec mes proches', fn: (x) => x.key.social.days, color: '#9A6B86', days: true },
+    { id: 'score', label: 'Note des journées', fn: (x) => orNull(x.score.avg), format: (v) => `${String(v).replace('.', ',')}`, color: '#8E1238' },
+    { id: 'rated', label: 'Note des sorties', fn: (x) => orNull(x.rated.avg), format: (v) => `${String(v).replace('.', ',')}`, color: '#C2577A' },
     {
       id: 'sleep',
       label: 'Sommeil moyen',
@@ -143,8 +143,7 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
       format: (v) => `${String(v).replace('.', ',')}h`,
       color: '#5B6FB5',
     },
-    { id: 'fmj', label: 'Five Minute Journal', fn: (x) => x.fmj.days, color: '#E0789E', days: true },
-    { id: 'completion', label: 'Journal rempli', fn: (x) => Math.round(x.completion * 100), format: (v) => `${v}%`, color: '#C7A0C9' },
+    { id: 'fmj', label: 'Five Minute Journal', fn: (x) => x.fmj.days, color: '#D9879B', days: true },
   ];
   const focusTracker = trackers.find((t) => t.id === focus);
   const metric: Metric = focusTracker
@@ -456,8 +455,8 @@ function LifeCards({ life, prevLife, contacts, periodWord }: { life: LifeStats; 
               {o.total >= 3 &&
                 bar(
                   [
-                    { n: o.soiree, color: '#7E2259', label: 'soirée' },
-                    { n: o.chill, color: '#F1B6CA', label: 'chill' },
+                    { n: o.soiree, color: '#6D0F2A', label: 'soirée' },
+                    { n: o.chill, color: '#EBC0C8', label: 'chill' },
                   ],
                   o.total,
                 )}
@@ -950,7 +949,7 @@ function AgendaSection({ a }: { a: Analytics }) {
         {g.tasks > 0 && <Progress value={g.doneRate * 100} />}
         <p className="text-[11px] leading-snug text-soft" data-testid="agenda-detail">
           {g.planned} rendez-vous prévu{g.planned > 1 ? 's' : ''} : {g.events} {g.events > 1 ? 'ont' : 'a'} eu lieu
-          {lost ? `, ${g.cancelled} annulé${g.cancelled > 1 ? 's' : ''}, ${g.noshow} manqué${g.noshow > 1 ? 's' : ''}` : ''}
+          {lost ? `, ${g.cancelled} annulé${g.cancelled > 1 ? 's' : ''}, ${g.noshow} pas pu y aller` : ''}
           {g.unconfirmed ? `, ${g.unconfirmed} à confirmer (pas encore comptés)` : ''}.
           {g.tasks > 0 ? ` ${g.done} sur ${g.tasks} tâches prévues jusqu'à aujourd'hui sont faites${g.doneLate ? `, dont ${g.doneLate} après un report` : ''}.` : ''}
           {g.dropped ? ` ${g.dropped} retirée${g.dropped > 1 ? 's' : ''} par toi car plus nécessaire${g.dropped > 1 ? 's' : ''} (non comptée${g.dropped > 1 ? 's' : ''}).` : ''}

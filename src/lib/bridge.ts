@@ -122,7 +122,8 @@ export function normalizeHabits(raw: unknown): { id: string; perWeek: number }[]
     const n = typeof h === 'object' ? Number((h as any).perWeek) : 3;
     out.push({ id, perWeek: Number.isFinite(n) ? Math.max(1, Math.min(7, Math.round(n))) : 3 });
   }
-  return out;
+  // Jamais plus de 5, même si une liste plus longue arrive par la synchro.
+  return out.slice(0, MAX_HABITS);
 }
 
 export type DayState = 'done' | 'logged' | 'empty' | 'soft' | 'future';

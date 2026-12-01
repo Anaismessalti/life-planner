@@ -155,7 +155,7 @@ export function agendaStats(period: Period, end: ISODate, input: AgendaInput, by
   for (const t of [...happened, ...counted]) {
     const c = t.categoryId ? cats.get(t.categoryId) : undefined;
     const id = c?.id || '_none';
-    const row = byCat.get(id) || { id, name: c?.name || 'Sans catégorie', color: c?.color || '#C7A0C9', events: 0, tasks: 0 };
+    const row = byCat.get(id) || { id, name: c?.name || 'Sans catégorie', color: c?.color || '#C9A0A8', events: 0, tasks: 0 };
     if (t.kind === 'event') row.events++;
     else row.tasks++;
     byCat.set(id, row);

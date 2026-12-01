@@ -15,5 +15,5 @@ export function applyTheme(t: Theme = getTheme()) {
   const framboise = t === 'framboise';
   document.documentElement.classList.toggle('dark', dark);
   document.documentElement.classList.toggle('framboise', framboise);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#2A0811' : framboise ? '#FFF8FC' : '#F6EEE3');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1A060D' : framboise ? '#FFF8FC' : '#F7F2EE');
 }

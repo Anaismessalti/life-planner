@@ -11,7 +11,7 @@ export function reviewWeek(today: ISODate): { from: ISODate; to: ISODate } {
   return { from: addDays(mon, -7), to: addDays(mon, -1) };
 }
 
-/** La carte de revue apparaît le dimanche à partir de 10 h, et le lundi si la revue n'a pas été faite. */
+/** La carte de revue apparaît le dimanche à partir de midi seulement (jamais le lundi). */
 export function reviewDue(today: ISODate, hour: number, logs: DayLog[]): boolean {
   const { from, to } = reviewWeek(today);
   const done = logs.find((l) => l.date === to)?.review?.doneAt;

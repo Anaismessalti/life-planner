@@ -23,7 +23,7 @@ ok('Le commentaire grandit avec le texte', h1 > h0 * 1.8, `${Math.round(h0)} →
 const scroll = await box.evaluate((el) => el.scrollHeight - el.clientHeight);
 ok('Tout le commentaire est visible, sans défilement dans le champ', scroll <= 2, `${scroll}px cachés`);
 // Fermer le panneau tout de suite, sans quitter le champ : rien ne doit se perdre
-await page.getByTestId('tracker-tr-verre').click();
+await page.keyboard.press('Escape'); // la fiche se ferme (Échap = OK)
 await page.waitForTimeout(500);
 const shown = page.getByTestId('day-comment').filter({ hasText: 'Lisbonne' });
 await page.screenshot({ path: 'e2e/shots/iphone-commentaire.png' });

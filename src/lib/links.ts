@@ -34,11 +34,11 @@ export const PLATFORM_LABEL: Record<Platform, string> = {
   web: 'Lien',
 };
 export const PLATFORM_BG: Record<Platform, string> = {
-  tiktok: 'linear-gradient(135deg,#2b1a27,#81265D 55%,#25c2c9)',
+  tiktok: 'linear-gradient(135deg,#2b1a27,#5A0F27 55%,#25c2c9)',
   instagram: 'linear-gradient(135deg,#f9ce34,#ee2a7b 50%,#6228d7)',
   youtube: 'linear-gradient(135deg,#ff6b6b,#c4302b)',
   pinterest: 'linear-gradient(135deg,#f6a6b2,#bd081c)',
-  web: 'linear-gradient(135deg,#F5DFEC,#C7A0C9)',
+  web: 'linear-gradient(135deg,#F4E3E3,#C9A0A8)',
 };
 
 /** Titre proposé automatiquement à partir du lien (sans aucune requête réseau). */

@@ -115,7 +115,13 @@ export function TaskItem({
                 {t.location}
               </span>
             )}
-            {cat && <span style={{ color: cat.color }}>{cat.name}</span>}
+            {cat && (
+              // Pastille de couleur + texte neutre : lisible dans les deux ambiances, quelle que soit la couleur choisie.
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full" style={{ background: cat.color }} />
+                {cat.name}
+              </span>
+            )}
             {t.outcome && <span className="font-medium text-plum" data-testid="outcome">{OUTCOME_LABEL[t.outcome]}</span>}
             {!isEvent && !closedOther && !done && !inGroup && (
               <span className="prio-pill" data-testid="prio-pill">

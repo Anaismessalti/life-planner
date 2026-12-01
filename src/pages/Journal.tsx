@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Dices, MapPin, Plus, Settings as Cog, Trash2, User } from 'lucide-react';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { GrowText, SavedText, Segmented, toast } from '../components/ui';
+import { GrowText, SavedText, Segmented, Sheet, toast } from '../components/ui';
 import { JournalRead } from './JournalRead';
 import { create, db, update } from '../db/db';
 import type { Contact, DayItem, DayLog, ISODate, Tracker } from '../db/types';
@@ -281,7 +281,7 @@ export function FeelingsPicker({ date, value, part = 'all' }: { date: ISODate; v
           style={
             hend
               ? {
-                  background: 'linear-gradient(120deg, #300A14, #4F0A1A 60%, #7A1631)',
+                  background: 'linear-gradient(120deg, rgb(var(--c-hero)) 0%, rgb(var(--c-hero)) 45%, rgb(var(--c-hero2)) 100%)',
                 }
               : undefined
           }
@@ -498,14 +498,12 @@ function DayTypeRow({
   date,
   log,
   trackers,
-  editing,
   onDetails,
   onCleared,
 }: {
   date: ISODate;
   log?: DayLog;
   trackers: Tracker[];
-  editing: string | null;
   onDetails: (id: string) => void;
   onCleared: (t: Tracker) => void;
 }) {
@@ -551,8 +549,8 @@ function DayTypeRow({
           );
         })}
         {detailed && (
-          <button className={`col-span-3 text-left text-xs ${editing === detailed.id ? 'text-plum' : 'text-rasp'}`} onClick={() => onDetails(detailed.id)} data-testid="daytype-details">
-            {editing === detailed.id ? 'Masquer les détails' : detailed.id === 'tr-voyage' ? '+ Destination, avec qui, dépense' : '+ Symptômes'}
+          <button className="col-span-3 text-left text-xs text-rasp" onClick={() => onDetails(detailed.id)} data-testid="daytype-details">
+            {detailed.id === 'tr-voyage' ? '+ Destination, avec qui, dépense' : '+ Symptômes'}
           </button>
         )}
       </div>
@@ -626,7 +624,7 @@ export function ScoreRow({ value, onChange, testid }: { value?: number; onChange
             onClick={() => onChange(on ? undefined : v)}
             className={`flex h-9 items-center justify-center rounded-full font-serif text-[15px] font-semibold transition active:scale-90 ${on ? 'text-white shadow-soft' : lit ? 'text-plum' : 'text-soft'}`}
             style={{
-              background: on ? 'linear-gradient(140deg,#7A1631,#4F0A1A)' : lit ? 'rgb(var(--c-blush))' : 'rgb(var(--c-blush) / 0.4)',
+              background: on ? 'linear-gradient(140deg, rgb(var(--c-hero2)), rgb(var(--c-hero)))' : lit ? 'rgb(var(--c-blush))' : 'rgb(var(--c-blush) / 0.4)',
             }}
             data-testid={`${testid}-${v}`}
           >
@@ -685,13 +683,24 @@ function DayEditor({ date, setDate, today, log, logs, trackers, contacts }: { da
     if (!has) {
       saveLog(date, (cur) => (cur.items.some((i) => i.trackerId === t.id) ? {} : { items: [...cur.items, { trackerId: t.id }] }));
       setEditing(t.id);
-    } else setEditing(editing === t.id ? null : t.id);
+    } else setEditing(t.id);
   };
   const patchItem = (id: string, p: Partial<DayItem>) =>
     saveLog(date, (cur) => ({
       items: cur.items.map((i) => (i.trackerId === id ? { ...i, ...p } : i)),
     }));
   const names = useMemo(() => new Map(contacts.map((c) => [c.id, c.name])), [contacts]);
+  // Les gens et les lieux les plus fréquents des 120 derniers jours passent devant.
+  const usage = useMemo(() => {
+    const since = addDays(today, -120);
+    const m = new Map<string, number>();
+    for (const l of logs)
+      if (l.date >= since && l.date <= today)
+        for (const i of l.items || []) for (const id of [...(i.people || []), ...(i.places || [])]) m.set(id, (m.get(id) || 0) + 1);
+    return m;
+  }, [logs, today]);
+  const editTracker = editing ? trackers.find((t) => t.id === editing) : undefined;
+  const editItem = editing ? items.find((i) => i.trackerId === editing) : undefined;
   const removeItem = async (t: Tracker) => {
     const before = items.find((i) => i.trackerId === t.id);
     const spent = amounts.get(t.id);
@@ -814,26 +823,12 @@ function DayEditor({ date, setDate, today, log, logs, trackers, contacts }: { da
         date={date}
         log={log}
         trackers={trackers}
-        editing={editing}
-        onDetails={(id) => setEditing(editing === id ? null : id)}
+        onDetails={(id) => setEditing(id)}
         onCleared={async (t) => {
           if (amounts.get(t.id)) await setJournalExpense(date, t, undefined, undefined, contacts);
           if (editing === t.id) setEditing(null);
         }}
       />
-      {editing && DAY_TYPES.includes(editing as any) && items.some((i) => i.trackerId === editing) && trackers.some((t) => t.id === editing) && (
-        <ItemPanel
-          key={`${date}-${editing}`}
-          date={date}
-          tracker={trackers.find((t) => t.id === editing)!}
-          item={items.find((i) => i.trackerId === editing)!}
-          amount={amounts.get(editing)}
-          contacts={contacts}
-          onChange={(p) => patchItem(editing, p)}
-          onRemove={() => removeItem(trackers.find((t) => t.id === editing)!)}
-          onDone={() => setEditing(null)}
-        />
-      )}
       </div>
       </div>
 
@@ -908,19 +903,6 @@ function DayEditor({ date, setDate, today, log, logs, trackers, contacts }: { da
                     ))}
                 </div>
               )}
-              {editing && list.some((t) => t.id === editing) && items.some((i) => i.trackerId === editing) && (
-                <ItemPanel
-                  key={`${date}-${editing}`}
-                  date={date}
-                  tracker={list.find((t) => t.id === editing)!}
-                  item={items.find((i) => i.trackerId === editing)!}
-                  amount={amounts.get(editing)}
-                  contacts={contacts}
-                  onChange={(p) => patchItem(editing, p)}
-                  onRemove={() => removeItem(list.find((t) => t.id === editing)!)}
-                  onDone={() => setEditing(null)}
-                />
-              )}
             </div>
           )}
         </section>
@@ -992,17 +974,60 @@ function DayEditor({ date, setDate, today, log, logs, trackers, contacts }: { da
           </div>
         </>
       )}
+      {/* Les détails d'une activité s'ouvrent dans une feuille, sous le pouce, au lieu de tout en bas de la liste. */}
+      {editTracker && editItem && (
+        <ItemPanel
+          key={`${date}-${editTracker.id}`}
+          date={date}
+          tracker={editTracker}
+          item={editItem}
+          amount={amounts.get(editTracker.id)}
+          contacts={contacts}
+          usage={usage}
+          onChange={(p) => patchItem(editTracker.id, p)}
+          onRemove={() => removeItem(editTracker)}
+          onDone={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
 
-/** Les champs de l'activité : seulement ceux qui ont du sens pour elle (avec qui, lieu, dépense, symptômes…). */
+/** Combien de gens ou de lieux on montre d'emblée ; le reste se déplie d'un toucher. */
+const TOP_CONTACTS = 8;
+
+/**
+ * Hauteur du clavier à l'écran (iPhone) : la feuille garde de la marge en bas pour que
+ * le champ en cours (dépense, commentaire, prénom) reste au-dessus du clavier.
+ */
+function useKeyboardInset() {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const up = () => setInset(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+    up();
+    vv.addEventListener('resize', up);
+    vv.addEventListener('scroll', up);
+    return () => {
+      vv.removeEventListener('resize', up);
+      vv.removeEventListener('scroll', up);
+    };
+  }, []);
+  return inset;
+}
+
+/**
+ * Les détails d'une activité, dans une feuille qui monte du bas : d'abord avec qui, puis où,
+ * puis le reste. Seuls les champs qui ont du sens pour elle (lieu, dépense, symptômes…).
+ */
 function ItemPanel({
   date,
   tracker,
   item,
   amount,
   contacts,
+  usage,
   onChange,
   onRemove,
   onDone,
@@ -1012,20 +1037,32 @@ function ItemPanel({
   item: DayItem;
   amount?: number;
   contacts: Contact[];
+  usage: Map<string, number>;
   onChange: (p: Partial<DayItem>) => void;
   onRemove: () => void;
   onDone: () => void;
 }) {
   const spec = FORMS[formOf(tracker)];
+  const watch = formOf(tracker) === 'watch' || tracker.id === 'tr-cinema';
   const [adding, setAdding] = useState<Contact['kind'] | null>(null);
   const [name, setName] = useState('');
+  const [showAll, setShowAll] = useState<Record<Contact['kind'], boolean>>({ person: false, place: false });
   const fmtA = (a?: number) => (a ? String(a).replace('.', ',') : '');
   const [amountText, setAmountText] = useState(fmtA(amount));
   const busy = useRef(false);
+  const closing = useRef(false);
   const watchFlush = useRef<(() => Promise<boolean>) | null>(null);
+  const kb = useKeyboardInset();
   useEffect(() => setAmountText(fmtA(amount)), [amount]);
-  const people = contacts.filter((c) => c.kind === 'person');
-  const places = contacts.filter((c) => c.kind === 'place');
+  // L'ordre est figé à l'ouverture : les puces ne sautent pas sous le doigt quand on en coche une.
+  const [rank] = useState(() => {
+    const sorted = [...contacts].sort((a, b) => (usage.get(b.id) || 0) - (usage.get(a.id) || 0) || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+    return new Map(sorted.map((c, i) => [c.id, i]));
+  });
+  const ranked = (kind: Contact['kind']) =>
+    contacts
+      .filter((c) => c.kind === kind)
+      .sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
   const key = (k: Contact['kind']) => (k === 'person' ? 'people' : 'places') as 'people' | 'places';
   const toggle = (c: Contact) => {
     const cur = item[key(c.kind)] || [];
@@ -1063,72 +1100,111 @@ function ItemPanel({
     await setJournalExpense(date, tracker, v, item, contacts);
     if (v) toast(`${eur(v)} ajoutés au budget (${tracker.name})`);
   };
+  // Fermer la feuille (OK, toucher à côté, Échap) revient à valider.
+  const done = async () => {
+    if (closing.current) return;
+    closing.current = true;
+    // Un champ encore ouvert (dépense, prénom) s'enregistre avant de fermer.
+    const el = document.activeElement as HTMLElement | null;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) el.blur();
+    try {
+      const flushed = watch && !item.media && watchFlush.current ? await watchFlush.current() : false;
+      if (watch && !item.media && !flushed) toast('Écris le titre pour qu’il aille dans Films & livres');
+    } finally {
+      onDone();
+    }
+  };
+  // Le champ touché se place au milieu de ce qui reste visible, une fois le clavier sorti.
+  const onFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
+    if (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA') return;
+    window.setTimeout(() => t.isConnected && t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320);
+  };
 
   const pill = (on: boolean) =>
-    `inline-flex min-h-[34px] items-center gap-1 rounded-full px-3 py-1.5 text-sm transition active:scale-95 ${on ? 'bg-plum text-onaccent shadow-soft' : 'bg-card text-ink/80'}`;
+    `inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-1.5 text-sm transition active:scale-95 ${on ? 'bg-plum text-onaccent shadow-soft' : 'bg-card text-ink/80 ring-1 ring-inset ring-line'}`;
   const sub = 'text-[11px] font-medium uppercase tracking-wider text-soft';
 
-  const row = (kind: Contact['kind'], list: Contact[], label: string) => (
-    <div className="space-y-1.5">
-      <div className={sub}>{label}</div>
-      <div className="flex flex-wrap gap-1.5">
-        {kind === 'person' && spec.alone && (
-          <button
-            onClick={() =>
-              onChange({
-                alone: item.alone ? undefined : true,
-                people: item.alone ? item.people : [],
-              })
-            }
-            className={pill(!!item.alone)}
-            aria-pressed={!!item.alone}
-            data-testid="alone"
-          >
-            <User size={13} /> Seule
-          </button>
-        )}
-        {list.map((c) => {
-          const on = (item[key(kind)] || []).includes(c.id);
-          return (
-            <button key={c.id} onClick={() => toggle(c)} className={pill(on)} aria-pressed={on} data-testid={`contact-${c.id}`}>
-              {on && <Check size={13} strokeWidth={3} />}
-              {kind === 'place' && !on && <MapPin size={12} />}
-              {c.name}
+  const row = (kind: Contact['kind'], label: string) => {
+    const all = ranked(kind);
+    const chosen = item[key(kind)] || [];
+    const extra = all.length > TOP_CONTACTS;
+    const open = showAll[kind] || !extra;
+    const list = open ? all : all.filter((c, i) => i < TOP_CONTACTS || chosen.includes(c.id));
+    return (
+      <div className="space-y-2">
+        <div className={sub}>{label}</div>
+        <div className="flex flex-wrap gap-1.5">
+          {kind === 'person' && spec.alone && (
+            <button
+              onClick={() =>
+                onChange({
+                  alone: item.alone ? undefined : true,
+                  people: item.alone ? item.people : [],
+                })
+              }
+              className={pill(!!item.alone)}
+              aria-pressed={!!item.alone}
+              data-testid="alone"
+            >
+              <User size={13} /> Seule
             </button>
-          );
-        })}
-        {adding === kind ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit();
-            }}
-            className="flex items-center gap-1"
-          >
-            <input
-              autoFocus
-              className="input w-40 py-1.5"
-              placeholder={kind === 'person' ? 'Prénom' : 'Nom du lieu'}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onBlur={submit}
-              data-testid={`new-${kind}`}
-            />
-          </form>
-        ) : (
-          <button
-            onClick={() => setAdding(kind)}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-dashed border-mauve px-3 py-1.5 text-sm text-plum"
-            data-testid={`add-${kind}`}
-          >
-            <Plus size={13} /> {kind === 'person' ? 'Quelqu’un' : 'Un lieu'}
-          </button>
-        )}
+          )}
+          {list.map((c) => {
+            const on = chosen.includes(c.id);
+            return (
+              <button key={c.id} onClick={() => toggle(c)} className={pill(on)} aria-pressed={on} data-testid={`contact-${c.id}`}>
+                {on && <Check size={13} strokeWidth={3} />}
+                {kind === 'place' && !on && <MapPin size={12} />}
+                {c.name}
+              </button>
+            );
+          })}
+          {extra && (
+            <button
+              onClick={() => setShowAll((s) => ({ ...s, [kind]: !s[kind] }))}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium text-rasp"
+              aria-expanded={open}
+              data-testid={`more-${kind}`}
+            >
+              {open ? 'Moins' : kind === 'person' ? `Tout le monde (${all.length})` : `Tous les lieux (${all.length})`}
+              <ChevronDown size={14} className={`transition ${open ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+          {adding === kind ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+              className="flex items-center gap-1"
+            >
+              <input
+                autoFocus
+                className="input w-40 py-1.5"
+                placeholder={kind === 'person' ? 'Prénom' : 'Nom du lieu'}
+                enterKeyHint="done"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onBlur={submit}
+                data-testid={`new-${kind}`}
+              />
+            </form>
+          ) : (
+            <button
+              onClick={() => setAdding(kind)}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-dashed border-mauve px-3 py-1.5 text-sm text-plum"
+              data-testid={`add-${kind}`}
+            >
+              <Plus size={13} /> {kind === 'person' ? 'Quelqu’un' : 'Un lieu'}
+            </button>
+          )}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
   const choice = (field: 'level' | 'pain', conf: { label: string; options: string[] }, offset: number) => (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <div className={sub}>{conf.label}</div>
       <div className="flex flex-wrap gap-1.5">
         {conf.options.map((o, i) => {
@@ -1145,119 +1221,132 @@ function ItemPanel({
   );
 
   return (
-    <div className="anim-rise space-y-3 rounded-2xl bg-blush/50 p-3" data-testid="item-panel">
-      {(formOf(tracker) === 'watch' || tracker.id === 'tr-cinema') && <WatchPicker date={date} item={item} filmOnly={tracker.id === 'tr-cinema'} onChange={onChange} flushRef={watchFlush} />}
-      {isOuting(tracker) && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className={sub}>Ambiance</div>
-            <div className="flex gap-1.5">
-              {(['chill', 'soiree'] as const).map((v) => {
-                const on = vibeOf(item, tracker) === v;
-                return (
-                  <button key={v} onClick={() => onChange({ vibe: v })} className={pill(on)} aria-pressed={on} data-testid={`vibe-${v}`}>
-                    {v === 'chill' ? 'Chill' : 'Soirée'}
-                  </button>
-                );
-              })}
+    <Sheet
+      open
+      onClose={done}
+      title={
+        <span className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-soft" style={{ background: tracker.color }}>
+            <Icon name={tracker.icon} size={17} />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate leading-tight">{tracker.name}</span>
+            <span className="block font-sans text-xs font-normal tracking-normal text-soft">{capitalize(fmt(date, 'EEEE d MMMM'))}</span>
+          </span>
+        </span>
+      }
+      footer={
+        <div className="flex items-center gap-2">
+          <button className="btn-soft px-4 py-2.5 text-sm" onClick={onRemove} data-testid="item-remove">
+            <Trash2 size={15} /> Retirer
+          </button>
+          <button className="btn-primary ml-auto min-w-[7rem] px-6 py-2.5 text-sm" onClick={done} data-testid="with-done">
+            OK
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-5 pt-1" onFocus={onFocus} style={kb ? { paddingBottom: kb } : undefined} data-testid="item-panel">
+        {watch && <WatchPicker date={date} item={item} filmOnly={tracker.id === 'tr-cinema'} onChange={onChange} flushRef={watchFlush} />}
+        {spec.people && row('person', 'Avec qui ?')}
+        {spec.places && row('place', spec.placesLabel || 'Quel endroit ?')}
+        {isOuting(tracker) && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-2">
+              <div className={sub}>Ambiance</div>
+              <div className="flex gap-1.5">
+                {(['chill', 'soiree'] as const).map((v) => {
+                  const on = vibeOf(item, tracker) === v;
+                  return (
+                    <button key={v} onClick={() => onChange({ vibe: v })} className={pill(on)} aria-pressed={on} data-testid={`vibe-${v}`}>
+                      {v === 'chill' ? 'Chill' : 'Soirée'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className={sub}>Où</div>
+              <div className="flex flex-wrap gap-1.5">
+                {(['out', 'host', 'home'] as Where[]).map((w) => {
+                  const on = whereOf(item, tracker) === w;
+                  return (
+                    <button key={w} onClick={() => onChange({ where: w })} className={pill(on)} aria-pressed={on} data-testid={`where-${w}`}>
+                      {WHERE_LABEL[w]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
-          <div className="space-y-1.5">
-            <div className={sub}>Où</div>
+        )}
+        {spec.rate && (
+          <div className="space-y-2">
+            <div className={sub}>{spec.rate}</div>
+            <ScoreRow value={item.rating} onChange={(v) => onChange({ rating: v })} testid="rating" />
+          </div>
+        )}
+        {spec.level && choice('level', spec.level, 1)}
+        {spec.pain && choice('pain', spec.pain, 0)}
+        {spec.tags && (
+          <div className="space-y-2">
+            <div className={sub}>{spec.tags.label}</div>
             <div className="flex flex-wrap gap-1.5">
-              {(['out', 'host', 'home'] as Where[]).map((w) => {
-                const on = whereOf(item, tracker) === w;
+              {spec.tags.options.map((o) => {
+                const on = (item.tags || []).includes(o);
                 return (
-                  <button key={w} onClick={() => onChange({ where: w })} className={pill(on)} aria-pressed={on} data-testid={`where-${w}`}>
-                    {WHERE_LABEL[w]}
+                  <button
+                    key={o}
+                    onClick={() =>
+                      onChange({
+                        tags: on ? (item.tags || []).filter((x) => x !== o) : [...(item.tags || []), o],
+                      })
+                    }
+                    className={pill(on)}
+                    aria-pressed={on}
+                    data-testid={`tag-${o}`}
+                  >
+                    {on && <Check size={12} strokeWidth={3} />}
+                    {o}
                   </button>
                 );
               })}
             </div>
           </div>
-        </div>
-      )}
-      {spec.people && row('person', people, 'Avec qui ?')}
-      {spec.places && row('place', places, spec.placesLabel || 'Où ?')}
-      {spec.rate && (
-        <div className="space-y-1.5">
-          <div className={sub}>{spec.rate}</div>
-          <ScoreRow value={item.rating} onChange={(v) => onChange({ rating: v })} testid="rating" />
-        </div>
-      )}
-      {spec.level && choice('level', spec.level, 1)}
-      {spec.pain && choice('pain', spec.pain, 0)}
-      {spec.tags && (
-        <div className="space-y-1.5">
-          <div className={sub}>{spec.tags.label}</div>
-          <div className="flex flex-wrap gap-1.5">
-            {spec.tags.options.map((o) => {
-              const on = (item.tags || []).includes(o);
-              return (
-                <button
-                  key={o}
-                  onClick={() =>
-                    onChange({
-                      tags: on ? (item.tags || []).filter((x) => x !== o) : [...(item.tags || []), o],
-                    })
-                  }
-                  className={pill(on)}
-                  aria-pressed={on}
-                  data-testid={`tag-${o}`}
-                >
-                  {on && <Check size={12} strokeWidth={3} />}
-                  {o}
-                </button>
-              );
-            })}
+        )}
+        {spec.amount && (
+          <div className="space-y-2">
+            <div className={sub}>Dépense (ajoutée au budget)</div>
+            <div className="flex items-center gap-2">
+              <input
+                className="input w-32"
+                inputMode="decimal"
+                enterKeyHint="done"
+                placeholder="0,00 €"
+                value={amountText}
+                onChange={(e) => setAmountText(e.target.value)}
+                onBlur={saveAmount}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                aria-label="Dépense"
+                data-testid="item-amount"
+              />
+              <span className="text-xs text-soft">{amount ? 'visible dans Budget → Variables' : 'facultatif'}</span>
+            </div>
           </div>
+        )}
+        <div className="space-y-2">
+          <div className={sub}>Commentaire</div>
+          <SavedText
+            rows={2}
+            placeholder={spec.comment}
+            value={item.detail || ''}
+            onSave={(v) => v.trim() !== (item.detail || '') && onChange({ detail: v.trim() || undefined })}
+            aria-label="Commentaire"
+            data-testid="item-comment"
+          />
         </div>
-      )}
-      {spec.amount && (
-        <div className="space-y-1.5">
-          <div className={sub}>Dépense (ajoutée au budget)</div>
-          <div className="flex items-center gap-2">
-            <input
-              className="input w-32"
-              inputMode="decimal"
-              placeholder="0,00 €"
-              value={amountText}
-              onChange={(e) => setAmountText(e.target.value)}
-              onBlur={saveAmount}
-              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              aria-label="Dépense"
-              data-testid="item-amount"
-            />
-            <span className="text-xs text-soft">{amount ? 'visible dans Budget → Variables' : 'facultatif'}</span>
-          </div>
-        </div>
-      )}
-      <SavedText
-        rows={2}
-        placeholder={spec.comment}
-        value={item.detail || ''}
-        onSave={(v) => v.trim() !== (item.detail || '') && onChange({ detail: v.trim() || undefined })}
-        aria-label="Commentaire"
-        data-testid="item-comment"
-      />
-      <div className="flex gap-2">
-        <button className="btn-soft px-3 py-2 text-xs" onClick={onRemove} data-testid="item-remove">
-          <Trash2 size={14} /> Retirer
-        </button>
-        <button
-          className="btn-primary ml-auto px-5 py-2 text-xs"
-          onClick={async () => {
-            const watch = formOf(tracker) === 'watch' || tracker.id === 'tr-cinema';
-            const flushed = watch && !item.media && watchFlush.current ? await watchFlush.current() : false;
-            if (watch && !item.media && !flushed) toast('Écris le titre pour qu’il aille dans Films & livres');
-            onDone();
-          }}
-          data-testid="with-done"
-        >
-          OK
-        </button>
       </div>
-    </div>
+    </Sheet>
   );
 }
 

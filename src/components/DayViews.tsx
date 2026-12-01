@@ -1,10 +1,10 @@
 import { Inbox, Receipt } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Category, Priority, Project, Task } from '../db/types';
-import { timeToMin, todayISO } from '../lib/dates';
+import { minToTime, timeToMin, todayISO } from '../lib/dates';
 import { reschedule, undoReschedule } from '../lib/agenda';
 import { eur, parseAmount, setPaymentAmount, type Occurrence } from '../lib/finance';
-import { PRIORITY_LABEL, isClosed, isMultiDay, materialize, type TaskView } from '../lib/tasks';
+import { PRIORITY_HINT, PRIORITY_LABEL, isClosed, isMultiDay, materialize, type TaskView } from '../lib/tasks';
 import { update } from '../db/db';
 import { openEditor } from '../lib/ui-store';
 import { TaskItem } from './TaskItem';
@@ -39,17 +39,21 @@ export function TaskList({ tasks, ctx, showDate, empty, inGroup }: { tasks: Task
   );
 }
 
-const HOUR = 56;
+const HOUR = 52;
 
-/** Planning vertical heure par heure. */
-export function Planning({ tasks, ctx, date }: { tasks: TaskView[]; ctx: DayCtx; date: string }) {
+/** Clos : tâche faite ou rendez-vous annulé / pas venu (un rendez-vous « a eu lieu » reste à sa place). */
+const isDayClosed = (t: TaskView) => (t.kind === 'task' && isClosed(t)) || (t.kind === 'event' && !!t.outcome && t.outcome !== 'happened');
+
+/** Planning vertical heure par heure : la grille se resserre autour de ce qui est prévu au lieu d'afficher 7 h – 22 h. */
+export function Planning({ tasks: all, ctx, date }: { tasks: TaskView[]; ctx: DayCtx; date: string }) {
+  const tasks = all.filter((t) => !isDayClosed(t));
   const ongoing = (t: TaskView) => isMultiDay(t) && !!t.date && t.date < date;
-  const timed = tasks.filter((t) => t.time && !ongoing(t) && !(t.outcome && t.outcome !== 'happened'));
+  const timed = tasks.filter((t) => t.time && !ongoing(t));
   const allDay = tasks.filter((t) => (!t.time || ongoing(t)) && t.kind === 'event');
   const untimed = tasks.filter((t) => !t.time && t.kind === 'task');
-  const startH = Math.min(7, ...timed.map((t) => Math.floor(timeToMin(t.time!) / 60)));
-  const endH = Math.max(22, ...timed.map((t) => Math.ceil((timeToMin(t.time!) + (t.duration || 30)) / 60)));
-  const hours = Array.from({ length: endH - startH + 1 }, (_, i) => startH + i);
+  const startH = timed.length ? Math.max(0, Math.min(8, ...timed.map((t) => Math.floor(timeToMin(t.time!) / 60) - 1))) : 8;
+  const endH = timed.length ? Math.min(24, Math.max(18, ...timed.map((t) => Math.ceil((timeToMin(t.time!) + (t.duration || 30)) / 60) + 1))) : 20;
+  const hours = Array.from({ length: endH - startH }, (_, i) => startH + i);
 
   // Répartition en colonnes quand des éléments se chevauchent
   const laid = useMemo(() => {
@@ -87,7 +91,7 @@ export function Planning({ tasks, ctx, date }: { tasks: TaskView[]; ctx: DayCtx;
         </div>
       )}
       <div className="card relative overflow-hidden p-0">
-        <div className="relative" style={{ height: hours.length * HOUR }}>
+        <div className="relative" style={{ height: hours.length * HOUR }} data-testid="planning-grid">
           {hours.map((h, i) => (
             <button
               key={h}
@@ -96,7 +100,7 @@ export function Planning({ tasks, ctx, date }: { tasks: TaskView[]; ctx: DayCtx;
               onClick={() => openEditor({ type: 'task', defaults: { date, time: `${String(h).padStart(2, '0')}:00` } })}
               aria-label={`Ajouter à ${h} h`}
             >
-              <span className="w-14 shrink-0 pr-2 pt-1 text-right text-[11px] text-soft">{h}:00</span>
+              <span className="w-14 shrink-0 pr-2 pt-1 text-right text-[11px] tabular-nums text-soft">{h}:00</span>
             </button>
           ))}
           {showNow && (
@@ -107,7 +111,7 @@ export function Planning({ tasks, ctx, date }: { tasks: TaskView[]; ctx: DayCtx;
           )}
           {laid.out.map(({ t, s, e, lane }) => {
             const cat = t.categoryId ? ctx.cats.get(t.categoryId) : undefined;
-            const color = cat?.color || '#A83278';
+            const color = cat?.color || '#B87A88';
             const w = `calc((100% - 3.75rem) / ${laid.n})`;
             return (
               <button
@@ -153,9 +157,11 @@ export function DayAgenda({ tasks, ctx: base, empty, hideEvents, date }: { tasks
   // Un séjour déjà commencé occupe toute la journée (son heure d'arrivée ne compte que le premier jour).
   const ongoing = (t: TaskView) => isMultiDay(t) && !!t.date && t.date < (date || ctx.today);
   const allDay = open.filter((t) => t.kind === 'event' && (!t.time || ongoing(t)));
-  const timed = open.filter((t) => t.time && !ongoing(t) && (!hideEvents || t.kind === 'task')).sort((a, b) => a.time!.localeCompare(b.time!));
-  const todo = open.filter((t) => t.kind === 'task' && !t.time);
-  const byPrio = (p: Priority) => todo.filter((t) => t.priority === p);
+  // Toutes les tâches « absolument » vivent dans leur bloc (même avec une heure) : le compte du résumé = ce qu'on voit.
+  const isMust = (t: TaskView) => t.kind === 'task' && t.priority === 'must';
+  const timed = open.filter((t) => t.time && !ongoing(t) && !isMust(t) && (!hideEvents || t.kind === 'task')).sort((a, b) => a.time!.localeCompare(b.time!));
+  const todo = open.filter((t) => t.kind === 'task' && (!t.time || isMust(t)));
+  const byPrio = (p: Priority) => todo.filter((t) => t.priority === p).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   if (!tasks.length) return <Empty icon={<Inbox size={20} />}>{empty || 'Rien de prévu.'}</Empty>;
   return (
     <div className="space-y-5" data-testid="day-agenda">
@@ -193,38 +199,127 @@ export function DayAgenda({ tasks, ctx: base, empty, hideEvents, date }: { tasks
 }
 
 /**
- * Les trois rubriques se reconnaissent sans lire, par la forme autant que par la couleur :
- * - absolument : bloc plein et encadré, bandeau uni cerise, flamme, toujours en tête ;
- * - rapidement : bandeau rayé soleil (le store de café), éclair ;
- * - peut attendre : simple filet en pointillés, sablier, couleur éteinte.
+ * Vue Jour de l'agenda, à lire de haut en bas : ce qui dure toute la journée, puis les horaires dans l'ordre
+ * (l'heure dans une colonne à gauche, un trait « maintenant » aujourd'hui), puis les tâches sans horaire par priorité.
  */
-export function PrioGroup({ p, tasks, ctx }: { p: Priority; tasks: TaskView[]; ctx: DayCtx }) {
-  return (
-    <div className={`prio-${p} prio-group-${p}`} data-testid={`agenda-prio-${p}`}>
-      <PrioHead p={p} count={tasks.length} />
-      <div className={p === 'must' ? 'mt-2.5' : 'mt-2'}>
-        <TaskList tasks={tasks} ctx={ctx} inGroup />
-      </div>
+export function DayTimeline({ tasks, ctx: base, date, empty }: { tasks: TaskView[]; ctx: DayCtx; date: string; empty?: string }) {
+  const ctx = { ...base, day: date };
+  const [showDone, setShowDone] = useState(false);
+  const closed = tasks.filter(isDayClosed);
+  const open = tasks.filter((t) => !isDayClosed(t));
+  const ongoing = (t: TaskView) => isMultiDay(t) && !!t.date && t.date < date;
+  const allDay = open.filter((t) => t.kind === 'event' && (!t.time || ongoing(t)));
+  // Comme sur « Aujourd'hui » : toutes les tâches « absolument » (même avec une heure) dans leur bloc, en tête.
+  const isMust = (t: TaskView) => t.kind === 'task' && t.priority === 'must';
+  const timed = open.filter((t) => t.time && !ongoing(t) && !isMust(t)).sort((a, b) => a.time!.localeCompare(b.time!));
+  const todo = open.filter((t) => t.kind === 'task' && (!t.time || isMust(t)));
+  const byPrio = (p: Priority) => todo.filter((t) => t.priority === p).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const isToday = date === ctx.today;
+  const firstFuture = timed.findIndex((t) => timeToMin(t.time!) > nowMin);
+  const nowAt = !isToday || !timed.length ? -1 : firstFuture === -1 ? timed.length : firstFuture;
+  if (!tasks.length) return <Empty icon={<Inbox size={20} />}>{empty || 'Rien de prévu.'}</Empty>;
+  const nowLine = (
+    <div className="flex items-center gap-2.5" data-testid="now-line" key="now">
+      <span className="w-11 shrink-0 text-right text-xs font-semibold tabular-nums text-rasp">{minToTime(nowMin)}</span>
+      <span className="h-2 w-2 shrink-0 rounded-full bg-rasp" />
+      <span className="h-px flex-1 bg-rasp/60" />
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-rasp">maintenant</span>
     </div>
+  );
+  return (
+    <div className="space-y-5" data-testid="day-agenda">
+      {byPrio('must').length > 0 && <PrioGroup p="must" tasks={byPrio('must')} ctx={ctx} />}
+      {allDay.length > 0 && (
+        <div className="space-y-2">
+          <div className="label">Toute la journée</div>
+          <TaskList tasks={allDay} ctx={ctx} />
+        </div>
+      )}
+      {timed.length > 0 && (
+        <div className="space-y-2" data-testid="agenda-timed">
+          {timed.map((t, i) => {
+            const s = timeToMin(t.time!);
+            const end = t.duration ? s + t.duration : undefined;
+            const past = isToday && (end ?? s + 30) <= nowMin;
+            return [
+              i === nowAt ? nowLine : null,
+              <div key={t.id} className="flex items-start gap-2.5" data-testid="planning-item">
+                <div className="w-11 shrink-0 pt-3 text-right leading-tight tabular-nums">
+                  <div className={`text-sm font-semibold ${past ? 'text-soft' : 'text-plum'}`}>{t.time}</div>
+                  {end !== undefined && end < 24 * 60 && <div className="text-[11px] text-soft">{minToTime(end)}</div>}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <TaskItem
+                    t={t}
+                    today={ctx.today}
+                    day={date}
+                    cat={t.categoryId ? ctx.cats.get(t.categoryId) : undefined}
+                    projectName={t.projectId ? ctx.projects.get(t.projectId)?.title : undefined}
+                  />
+                </div>
+              </div>,
+            ];
+          })}
+          {nowAt === timed.length && nowLine}
+        </div>
+      )}
+      {(byPrio('should').length > 0 || byPrio('could').length > 0) && (
+        <div className="space-y-5" data-testid="agenda-todo">
+          {(['should', 'could'] as Priority[]).map((p) => (byPrio(p).length > 0 ? <PrioGroup key={p} p={p} tasks={byPrio(p)} ctx={ctx} /> : null))}
+        </div>
+      )}
+      {!open.length && <p className="text-sm text-soft">Tout est fait pour ce jour-là.</p>}
+      {closed.length > 0 && (
+        <div className="space-y-2">
+          <button className="text-xs text-soft underline-offset-2 hover:underline" onClick={() => setShowDone(!showDone)} data-testid="show-done">
+            {showDone ? 'Masquer' : 'Voir'} ce qui est fait ou annulé ({closed.length})
+          </button>
+          {showDone && <TaskList tasks={closed} ctx={ctx} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Les trois priorités parlent la même langue, du plus fort au plus calme (01/12/2026) :
+ * - absolument : un bloc teinté cerise, pastille pleine (flamme), toujours en tête ;
+ * - rapidement : pastille soleil (éclair), cartes normales ;
+ * - peut attendre : pastille en pointillés (sablier), cartes allégées, repliées au-delà de 3.
+ * Chaque en-tête dit en trois mots ce que la priorité veut dire, et combien il en reste.
+ */
+const COULD_VISIBLE = 3;
+export function PrioGroup({ p, tasks, ctx }: { p: Priority; tasks: TaskView[]; ctx: DayCtx }) {
+  const [all, setAll] = useState(false);
+  const shown = p === 'could' && !all ? tasks.slice(0, COULD_VISIBLE) : tasks;
+  const hidden = tasks.length - shown.length;
+  return (
+    <section className={`prio-${p} prio-group prio-group-${p}`} data-testid={`agenda-prio-${p}`}>
+      <PrioHead p={p} count={tasks.length} />
+      <div className="mt-2.5">
+        <TaskList tasks={shown} ctx={ctx} inGroup />
+      </div>
+      {hidden > 0 && (
+        <button className="prio-more" onClick={() => setAll(true)} data-testid="prio-more">
+          + {hidden} autre{hidden > 1 ? 's' : ''} qui peu{hidden > 1 ? 'vent' : 't'} attendre
+        </button>
+      )}
+    </section>
   );
 }
 
 export function PrioHead({ p, count, done }: { p: Priority; count: number; done?: number }) {
   const n = done !== undefined ? `${done}/${count}` : count;
-  if (p === 'could')
-    return (
-      <div className="prio-could prio-head-could" data-testid="prio-head-could">
-        <PrioIcon p="could" size={13} />
-        <span>{PRIORITY_LABEL[p]}</span>
-        <span className="prio-rule" />
-        <span className="tabular-nums">{n}</span>
-      </div>
-    );
   return (
-    <div className={`prio-${p} prio-head ${p === 'must' ? 'prio-head-must' : 'prio-stripes h-8 px-1.5'}`} data-testid={`prio-head-${p}`}>
-      <span className="prio-tag">
-        <PrioIcon p={p} size={p === 'must' ? 15 : 13} />
-        {PRIORITY_LABEL[p]}
+    <div className={`prio-${p} prio-head prio-head-${p}`} data-testid={`prio-head-${p}`}>
+      <span className="prio-badge">
+        <PrioIcon p={p} size={p === 'must' ? 15 : 14} />
+      </span>
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="prio-title">{PRIORITY_LABEL[p]}</span>
+        <span className="prio-hint">{PRIORITY_HINT[p]}</span>
       </span>
       <span className="prio-count">{n}</span>
     </div>
@@ -242,7 +337,7 @@ export function PriorityBoard({ tasks, ctx }: { tasks: TaskView[]; ctx: DayCtx }
         return (
           <div
             key={p}
-            className={`prio-${p} prio-group-${p} ${p === 'must' ? '' : 'rounded-2xl p-1'}`}
+            className={`prio-${p} prio-group prio-group-${p}`}
             onDragOver={(e) => e.preventDefault()}
             onDrop={async (e) => {
               const raw = e.dataTransfer.getData('text/task');
@@ -263,32 +358,32 @@ export function PriorityBoard({ tasks, ctx }: { tasks: TaskView[]; ctx: DayCtx }
   );
 }
 
-export function PaymentsList({ items, onToggle }: { items: Occurrence[]; onToggle: (o: Occurrence) => void }) {
+export function PaymentsList({ items, onToggle, compact }: { items: Occurrence[]; onToggle: (o: Occurrence) => void; compact?: boolean }) {
   if (!items.length) return null;
   return (
-    <div className="space-y-2">
+    <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
       {items.map((o) => (
-        <PaymentRow key={o.refId + o.date} o={o} onToggle={onToggle} />
+        <PaymentRow key={o.refId + o.date} o={o} onToggle={onToggle} compact={compact} />
       ))}
     </div>
   );
 }
 
 /** Une échéance : touche le montant pour indiquer le montant réel (ex. salaire de 1 950 € au lieu de 2 000 €). */
-function PaymentRow({ o, onToggle }: { o: Occurrence; onToggle: (o: Occurrence) => void }) {
+function PaymentRow({ o, onToggle, compact }: { o: Occurrence; onToggle: (o: Occurrence) => void; compact?: boolean }) {
   const [edit, setEdit] = useState(false);
   const [txt, setTxt] = useState('');
   const income = o.refType === 'income';
   const diff = o.confirmed !== undefined && o.confirmed !== o.planned;
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-line/70 bg-card px-3.5 py-2.5 shadow-soft" data-testid="payment-row">
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${income ? 'bg-sagetint text-sageink' : 'bg-blush text-plum'}`}>
+    <div className={`flex items-center rounded-2xl border border-line/70 bg-card shadow-soft ${compact ? 'gap-2.5 px-3 py-2' : 'gap-3 px-3.5 py-2.5'}`} data-testid="payment-row">
+      <span className={`flex ${compact ? 'h-7 w-7' : 'h-8 w-8'} shrink-0 items-center justify-center rounded-full ${income ? 'bg-sagetint text-sageink' : 'bg-blush text-plum'}`}>
         <Receipt size={15} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{o.label}</div>
         <div className="text-xs text-soft">
-          {o.orphan ? 'historique conservé' : `${income ? 'Revenu' : 'Prélèvement'} · ${o.confirmed !== undefined ? (income ? 'reçu' : 'payé') : 'non confirmé'}`}
+          {o.orphan ? 'historique conservé' : `${compact ? '' : `${income ? 'Revenu' : 'Prélèvement'} · `}${o.confirmed !== undefined ? (income ? 'reçu' : 'payé') : 'non confirmé'}`}
           {diff && !o.orphan && ` · prévu ${eur(o.planned)}`}
         </div>
       </div>

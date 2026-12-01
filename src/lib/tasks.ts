@@ -11,6 +11,8 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
   should: 'À faire rapidement',
   could: 'Peut attendre',
 };
+/** Ce que veut dire chaque priorité, en trois mots (sous l'en-tête). */
+export const PRIORITY_HINT: Record<Priority, string> = { must: 'Aujourd’hui, sans faute', should: 'Dès que possible', could: 'Quand j’ai le temps' };
 export const PRIORITY_SHORT: Record<Priority, string> = { must: 'Absolument', should: 'Rapidement', could: 'Peut attendre' };
 
 /** Terminée, ou close autrement (annulée, plus nécessaire…) : ne se reporte plus et ne compte plus comme « à faire ». */
@@ -177,7 +179,7 @@ export interface RolloverResult {
 /**
  * Report automatique, pensé pour alléger la charge mentale :
  * - « absolument » et « rapidement » passent au lendemain en gardant leur priorité (sans leur ancienne heure) ;
- * - « sans urgence » ne s'accumule pas : elle rejoint la liste « Plus tard » (sans date, date prévue conservée) ;
+ * - « peut attendre » ne s'accumule pas : elle rejoint la liste « Plus tard » (sans date, date prévue conservée) ;
  * - une tâche « rapidement » reportée 5 fois reste dans la journée et on te demande quoi en faire ;
  * - une échéance à demain ou dépassée fait passer la tâche en « absolument » ;
  * - une occurrence récurrente non faite n'est jamais reportée au-delà de l'occurrence suivante (pas de doublon) ;

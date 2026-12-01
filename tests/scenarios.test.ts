@@ -244,7 +244,7 @@ describe('croisements', () => {
       L(d, { mood: 3, items: i % 7 === 0 ? [{ trackerId: 'tr-soiree' }] : [], feelings: i % 7 === 1 ? [{ id: 'hendaye', level: 2 }] : [] } as any),
     );
     const h = crossings(logs, trackers, '2026-11-20').find((x) => x.id === 'hendaye')!;
-    expect(h.text).toMatch(/^Après une soirée, le lendemain est HENDAYE 100 % du temps, contre 0 %/);
+    expect(h.text).toMatch(/^Après une soirée, le lendemain est HENDAYE (\d+) fois sur \1, contre 0 fois sur/);
   });
 });
 

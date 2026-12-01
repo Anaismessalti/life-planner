@@ -22,3 +22,27 @@ export async function repairData() {
     if (Object.keys(fix).length) await update<Project>('projects', p.id, fix);
   }
 }
+
+/** Ancienne palette prune → teinte Burgundy (01/12/2026). Seules les couleurs restées d'origine changent. */
+export const BURGUNDY_RECOLOR: Record<string, string> = {
+  '#A83278': '#8E1238',
+  '#81265D': '#5A0F27',
+  '#8E6BB0': '#9A6B86',
+  '#C7A0C9': '#C9A0A8',
+  '#7E2259': '#6D0F2A',
+  '#9B2C6E': '#7A1631',
+  '#7E5A9B': '#8A5A72',
+};
+
+export async function recolorBurgundy() {
+  if (await db.meta.get('mig-burgundy-v1')) return;
+  for (const table of ['trackers', 'categories', 'budgetCategories'] as const) {
+    const t = (db as any)[table];
+    if (!t) continue;
+    for (const r of (await t.toArray()) as { id: string; color?: string; deleted?: boolean }[]) {
+      const to = r.color && BURGUNDY_RECOLOR[r.color.toUpperCase()];
+      if (to && !r.deleted) await update<any>(table, r.id, { color: to });
+    }
+  }
+  await db.meta.put({ key: 'mig-burgundy-v1', value: true });
+}

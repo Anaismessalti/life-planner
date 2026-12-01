@@ -28,8 +28,8 @@ export default {
         onbarsoft: 'rgb(var(--c-onbar-soft) / <alpha-value>)',
       },
       fontFamily: {
-        serif: ['"DM Serif Display"', 'Georgia', 'serif'],
-        sans: ['"DM Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        serif: ['"Newsreader Variable"', 'Georgia', 'serif'],
+        sans: ['"Inter Variable"', 'system-ui', '-apple-system', 'sans-serif'],
       },
       borderRadius: { xl2: '1.25rem' },
       boxShadow: {

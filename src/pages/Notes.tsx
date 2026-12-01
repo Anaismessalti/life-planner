@@ -1,4 +1,4 @@
-import { ClipboardPaste, ExternalLink, Heart, ImagePlus, Plus, Search, StickyNote, Trash2, X } from 'lucide-react';
+import { Clapperboard, ClipboardPaste, ExternalLink, Feather, Heart, ImagePlus, Plus, Search, ShoppingBasket, StickyNote, Trash2, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { ConfirmButton, Empty, Field, GrowText, Sheet, toast } from '../components/ui';
 import { create, update } from '../db/db';
@@ -17,30 +17,37 @@ type NotesTab = 'notes' | 'courses' | 'films' | 'thoughts';
 export const CARNET: {
   id: 'courses' | 'budget' | 'notes' | 'films' | 'thoughts';
   label: string;
+  short: string;
+  icon: LucideIcon;
   title: string;
 }[] = [
-  { id: 'courses', label: 'Courses', title: 'Liste de courses' },
-  { id: 'budget', label: 'Budget', title: 'Budget' },
-  { id: 'notes', label: 'Notes', title: 'Notes et inspirations' },
-  { id: 'films', label: 'Films & livres', title: 'Films, séries, livres' },
-  { id: 'thoughts', label: 'Pensées', title: 'Random thoughts' },
+  { id: 'courses', label: 'Courses', short: 'Courses', icon: ShoppingBasket, title: 'Liste de courses' },
+  { id: 'budget', label: 'Budget', short: 'Budget', icon: Wallet, title: 'Budget' },
+  { id: 'notes', label: 'Notes', short: 'Notes', icon: StickyNote, title: 'Notes et inspirations' },
+  { id: 'films', label: 'Films & livres', short: 'Films', icon: Clapperboard, title: 'Films, séries, livres' },
+  { id: 'thoughts', label: 'Pensées', short: 'Pensées', icon: Feather, title: 'Random thoughts' },
 ];
 
-/** Onglets du Carnet, en pastilles qui défilent (cinq onglets ne tiennent pas en segments sur un petit iPhone). */
+/** Onglets du Carnet : cinq cases égales, icône + mot, toutes visibles d'un coup (plus de rangée qui défile). */
 export function CarnetTabs({ active }: { active: (typeof CARNET)[number]['id'] }) {
   return (
-    <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" aria-label="Carnet" data-testid="carnet-tabs">
-      {CARNET.map((t) => (
-        <button
-          key={t.id}
-          className={`chip shrink-0 ${active === t.id ? 'chip-on' : ''}`}
-          aria-current={active === t.id ? 'page' : undefined}
-          onClick={() => (t.id === 'budget' ? navigate('budget') : navigate('notes', t.id))}
-          data-testid={`carnet-${t.id}`}
-        >
-          {t.label}
-        </button>
-      ))}
+    <nav className="grid grid-cols-5 gap-1 rounded-2xl bg-sunk p-1 md:max-w-xl" aria-label="Carnet" data-testid="carnet-tabs">
+      {CARNET.map((t) => {
+        const on = active === t.id;
+        return (
+          <button
+            key={t.id}
+            className={`flex min-w-0 flex-col items-center gap-1 rounded-xl px-1 py-2 text-[12px] font-medium transition active:scale-95 ${on ? 'bg-card text-plum shadow-soft ring-1 ring-line' : 'text-soft'}`}
+            aria-current={on ? 'page' : undefined}
+            aria-label={t.label}
+            onClick={() => (t.id === 'budget' ? navigate('budget') : navigate('notes', t.id))}
+            data-testid={`carnet-${t.id}`}
+          >
+            <t.icon size={19} strokeWidth={on ? 2 : 1.6} className={on ? 'text-rasp' : ''} />
+            <span className="max-w-full truncate">{t.short}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }
