@@ -119,6 +119,7 @@ if (await spm.count()) {
   await spm.click();
   await page.waitForTimeout(400);
   ok('SPM : pas de champ « avec qui »', (await page.getByTestId('item-panel').locator('text=/avec qui/i').count()) === 0);
+  await page.getByTestId('with-done').click(); // les détails s'ouvrent dans une feuille : on la ferme
 } else ok('SPM : activité trouvée dans le journal', false, 'bouton SPM introuvable');
 // HENDAYE et note libre
 await page.getByTestId('feeling-hendaye').click().catch(() => {});
