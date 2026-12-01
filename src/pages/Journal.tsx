@@ -1249,7 +1249,7 @@ function ItemPanel({
       <div className="space-y-5 pt-1" onFocus={onFocus} style={kb ? { paddingBottom: kb } : undefined} data-testid="item-panel">
         {watch && <WatchPicker date={date} item={item} filmOnly={tracker.id === 'tr-cinema'} onChange={onChange} flushRef={watchFlush} />}
         {spec.people && row('person', 'Avec qui ?')}
-        {spec.places && row('place', spec.placesLabel || 'Où ?')}
+        {spec.places && row('place', spec.placesLabel || 'Quel endroit ?')}
         {isOuting(tracker) && (
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="space-y-2">

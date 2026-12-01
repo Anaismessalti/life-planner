@@ -28,7 +28,7 @@ await shot('3-semaine'); await shot('3-semaine-long', true);
 await page.goto(BASE + '#/journal'); await page.waitForTimeout(900);
 await shot('4-journal');
 const cafe = page.getByTestId('tracker-tr-cafe');
-if (await cafe.count()) { await cafe.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); await shot('5-journal-avant-cafe'); await cafe.click(); await page.waitForTimeout(700); await shot('5-journal-cafe'); }
+if (await cafe.count()) { await cafe.scrollIntoViewIfNeeded(); await cafe.click(); await page.waitForTimeout(800); await shot('5-journal-cafe'); await page.getByTestId('with-done').click(); }
 await page.goto(BASE + '#/notes'); await page.waitForTimeout(900);
 await shot('6-carnet');
 await browser.close();
