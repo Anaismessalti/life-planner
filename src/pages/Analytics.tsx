@@ -17,6 +17,7 @@ import { SLEEP_QUALITY, fmtDuration } from '../lib/wellbeing';
 import { shareWrapped, wrappedCards } from '../lib/wrapped';
 import { periodMoments } from '../lib/memories';
 import { navigate } from '../lib/ui-store';
+import { GlanceCard } from '../components/GlanceCard';
 
 const EMPTY: never[] = [];
 
@@ -200,6 +201,8 @@ export function AnalyticsView({ logs, trackers, contacts, today }: { logs: DayLo
         <>
           {tab === 'resume' && (
             <>
+              <GlanceCard logs={logs} trackers={trackers} contacts={contacts} period={period} today={today} />
+
               <PeriodMemories logs={logs} from={period.from} to={period.to < today ? period.to : today} />
 
               <ReviewCard r={review} />
